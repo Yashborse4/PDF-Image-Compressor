@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 
 from docutools.core.database import Database
 from docutools.core.pdf_engine import PDFEngine
-from docutools.core.validator import format_file_size, validate_file
+from docutools.core.validator import format_file_size, get_file_type, validate_file
 from docutools.ui.components.digital_signature_dialog import DigitalSignatureDialog
 from docutools.ui.components.drop_zone import DropZone
 from docutools.ui.components.page_preview_dialog import PagePreviewDialog
@@ -136,7 +136,7 @@ class PDFManagerView(QWidget):
         self.btn_toggle_preview.toggled.connect(self._toggle_preview_pane)
         ribbon_lay.addWidget(self.btn_toggle_preview)
 
-        self.btn_open_pdf = QPushButton("➕ Add PDF")
+        self.btn_open_pdf = QPushButton("➕ Add PDF / Photo")
         self.btn_open_pdf.setProperty("class", "primaryButton")
         self.btn_open_pdf.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_open_pdf.clicked.connect(self._select_multiple_pdfs_dialog)
@@ -388,9 +388,9 @@ class PDFManagerView(QWidget):
         grid_vbox.setSpacing(0)
 
         self.studio_drop = DropZone(
-            title="Drop one or more PDFs here to merge and prepare",
-            subtitle="Combine documents, delete unneeded pages, reorder, compress & protect in one place",
-            file_filter="PDF Files (*.pdf)",
+            title="Drop PDFs or Photos (JPG, PNG) here to combine & arrange",
+            subtitle="Add PDFs and images in any order — reorder, rotate, delete pages, then save as one PDF",
+            file_filter="PDF & Photos (*.pdf *.jpg *.jpeg *.png *.webp *.bmp *.tiff *.tif)",
             multi_select=True
         )
         self.studio_drop.files_dropped.connect(self.add_pdf_files)
@@ -1441,7 +1441,12 @@ class PDFManagerView(QWidget):
     # MULTI-PDF INGESTION & DOCUMENT MANAGEMENT
     # =========================================================================
     def _select_multiple_pdfs_dialog(self) -> None:
-        files, _ = QFileDialog.getOpenFileNames(self, "Select PDF Document(s) to Add", "", "PDF Files (*.pdf)")
+        files, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Select PDF(s) or Photo(s) to Add",
+            "",
+            "PDF & Photos (*.pdf *.jpg *.jpeg *.png *.webp *.bmp *.tiff *.tif);;PDF Files (*.pdf);;Images (*.jpg *.jpeg *.png *.webp *.bmp *.tiff *.tif)",
+        )
         if files:
             self.add_pdf_files(files)
 
@@ -1453,10 +1458,14 @@ class PDFManagerView(QWidget):
         self.add_pdf_files([file_path])
 
     def add_pdf_files(self, file_paths: List[str]) -> None:
-        """Add one or more PDF files into the active workspace."""
+        """Add one or more PDF or image files (JPG, PNG, etc.) into the active workspace queue."""
         valid_paths = []
         for p_str in file_paths:
-            is_valid, msg = validate_file(p_str, expected_type="pdf")
+            ftype = get_file_type(p_str)
+            if ftype in {"pdf", "image"}:
+                is_valid, msg = validate_file(p_str, expected_type=ftype)
+            else:
+                is_valid, msg = False, "Please select PDF or image files (JPG, PNG, WebP, BMP, TIFF)."
             if is_valid:
                 valid_paths.append(str(Path(p_str).resolve()))
             else:
@@ -1519,7 +1528,7 @@ class PDFManagerView(QWidget):
         self.pages_data.extend(new_pages)
 
         for d in new_docs:
-            self.db.add_recent_file(d["file_path"], file_type="pdf")
+            self.db.add_recent_file(d["file_path"], file_type=get_file_type(d["file_path"]))
 
         if new_docs:
             first_path = new_docs[0]["file_path"]
@@ -1548,7 +1557,14 @@ class PDFManagerView(QWidget):
         self._update_export_summary()
         self._refresh_editor_canvas()
         if new_docs:
-            self.show_input_preview(new_docs[0]["file_path"])
+            first_file = new_docs[0]["file_path"]
+            if self.preview_widget.isVisible() or first_file.lower().endswith(".pdf"):
+                if not self.preview_widget.isVisible():
+                    self.preview_widget.setVisible(True)
+                    self.btn_toggle_preview.blockSignals(True)
+                    self.btn_toggle_preview.setChecked(True)
+                    self.btn_toggle_preview.blockSignals(False)
+                self.preview_widget.load_file(first_file, is_output=False)
 
     def _remove_document(self, doc_id: int) -> None:
         """Remove an entire document and its pages from the workspace."""

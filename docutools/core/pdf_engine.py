@@ -14,34 +14,64 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 import fitz  # PyMuPDF
 import pikepdf
 import pypdf
-from PIL import Image
+from PIL import Image, ImageOps
+
+from docutools.core.validator import SUPPORTED_IMAGE_EXTENSIONS
 
 
 class PDFEngine:
     """Core headless processing engine for PDF operations."""
 
     @staticmethod
+    def _open_as_pdf_doc(file_path: str | Path, password: Optional[str] = None) -> fitz.Document:
+        """Open a PDF file directly, or wrap an image file into a single-page A4-scaled PDF document."""
+        p = Path(file_path)
+        if p.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS:
+            with Image.open(str(p)) as im:
+                im = ImageOps.exif_transpose(im)
+                if im.mode in ("RGBA", "LA", "P"):
+                    bg = Image.new("RGB", im.size, (255, 255, 255))
+                    rgba = im.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[-1])
+                    im = bg
+                elif im.mode != "RGB":
+                    im = im.convert("RGB")
+                img_w, img_h = max(im.width, 1), max(im.height, 1)
+                buf = io.BytesIO()
+                im.save(buf, format="PNG")
+                png_bytes = buf.getvalue()
+
+            page_w = 595.0
+            page_h = round(page_w * (img_h / img_w), 2)
+            doc = fitz.open()
+            page = doc.new_page(width=page_w, height=page_h)
+            page.insert_image(fitz.Rect(0, 0, page_w, page_h), stream=png_bytes)
+            return doc
+
+        doc = fitz.open(str(p))
+        if doc.is_encrypted and password:
+            doc.authenticate(password)
+        return doc
+
+    @staticmethod
     def get_document_info(file_path: str | Path, password: Optional[str] = None) -> Dict[str, Any]:
-        """Inspect and return PDF metadata, page count, and encryption status."""
+        """Inspect and return PDF or image metadata, page count, and encryption status."""
         p = Path(file_path)
         if not p.exists():
             raise FileNotFoundError(f"File not found: {p}")
 
-        doc = fitz.open(str(p))
-        if doc.is_encrypted:
-            if password:
-                if not doc.authenticate(password):
-                    raise PermissionError("Incorrect password for protected PDF.")
-            else:
-                return {
-                    "file_path": str(p),
-                    "file_name": p.name,
-                    "file_size": p.stat().st_size,
-                    "is_encrypted": True,
-                    "page_count": 0,
-                    "metadata": {},
-                    "pages_info": [],
-                }
+        doc = PDFEngine._open_as_pdf_doc(p, password=password)
+        if doc.is_encrypted and not password:
+            doc.close()
+            return {
+                "file_path": str(p),
+                "file_name": p.name,
+                "file_size": p.stat().st_size,
+                "is_encrypted": True,
+                "page_count": 0,
+                "metadata": {},
+                "pages_info": [],
+            }
 
         page_count = len(doc)
         pages_info = []
@@ -74,10 +104,8 @@ class PDFEngine:
         target_width: int = 180,
         password: Optional[str] = None
     ) -> bytes:
-        """Render a single page thumbnail as PNG bytes."""
-        doc = fitz.open(str(file_path))
-        if doc.is_encrypted and password:
-            doc.authenticate(password)
+        """Render a single PDF page or image thumbnail as PNG bytes."""
+        doc = PDFEngine._open_as_pdf_doc(file_path, password=password)
         if page_index < 0 or page_index >= len(doc):
             doc.close()
             raise IndexError(f"Page index {page_index} out of bounds (0..{len(doc)-1})")
@@ -145,7 +173,7 @@ class PDFEngine:
 
                 src_str = str(spec["source_file"])
                 if src_str not in open_docs:
-                    open_docs[src_str] = fitz.open(src_str)
+                    open_docs[src_str] = PDFEngine._open_as_pdf_doc(src_str)
 
                 src_doc = open_docs[src_str]
                 orig_idx = int(spec["orig_index"])
@@ -747,9 +775,7 @@ class PDFEngine:
         password: Optional[str] = None
     ) -> bytes:
         """Render high-resolution page image as PNG bytes for interactive canvas editing and inspection."""
-        doc = fitz.open(str(file_path))
-        if doc.is_encrypted and password:
-            doc.authenticate(password)
+        doc = PDFEngine._open_as_pdf_doc(file_path, password=password)
         if page_index < 0 or page_index >= len(doc):
             doc.close()
             raise IndexError(f"Page index {page_index} out of bounds")

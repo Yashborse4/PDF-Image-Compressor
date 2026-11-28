@@ -180,6 +180,52 @@ def test_pdf_manager_view_all_in_one_workflow(qapp, two_sample_pdfs, tmp_path):
     view.close()
 
 
+def test_mixed_pdf_and_image_queue_both_directions(qapp, two_sample_pdfs, tmp_path):
+    """Verify adding JPG/PNG after PDF AND adding PDF after JPG/PNG in the same queue."""
+    from PIL import Image
+    import fitz
+
+    p1, _ = two_sample_pdfs
+    jpg_path = tmp_path / "photo.jpg"
+    png_path = tmp_path / "scan.png"
+    Image.new("RGB", (400, 300), color="crimson").save(jpg_path, format="JPEG")
+    Image.new("RGBA", (300, 500), color=(20, 120, 220, 255)).save(png_path, format="PNG")
+
+    # 1. PDF + JPG + PNG assemble cleanly
+    merged_out = tmp_path / "mixed_pdf_then_img.pdf"
+    res1 = PDFEngine.assemble_pdf(
+        pages_spec=[
+            {"source_file": p1, "orig_index": 0, "rotation": 0},
+            {"source_file": str(jpg_path), "orig_index": 0, "rotation": 90},
+            {"source_file": str(png_path), "orig_index": 0, "rotation": 0},
+        ],
+        output_path=merged_out,
+    )
+    assert merged_out.is_file()
+    assert res1["pages_count"] == 3
+    doc = fitz.open(str(merged_out))
+    assert len(doc) == 3
+    assert doc[1].rotation == 90
+    doc.close()
+
+    # 2. Vice versa: JPG -> PDF in PDFManagerView queue
+    db = Database(str(tmp_path / "test_mixed.db"))
+    pool = QThreadPool()
+    view = PDFManagerView(db, pool)
+    view.add_pdf_files([str(jpg_path)])
+    assert pool.waitForDone(5000)
+    qapp.processEvents()
+    assert len(view.pages_data) == 1
+
+    view.add_pdf_files([p1])
+    assert pool.waitForDone(5000)
+    qapp.processEvents()
+    assert len(view.pages_data) == 4
+    assert view.pages_data[0]["source_file"] == str(jpg_path.resolve())
+    assert view.pages_data[1]["source_file"] == str(Path(p1).resolve())
+    view.close()
+
+
 def test_multigeneration_lossless_retention(tmp_path):
     import fitz
     import io

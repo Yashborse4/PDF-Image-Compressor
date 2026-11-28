@@ -409,7 +409,10 @@ class DashboardView(QWidget):
         docs = [p for p in valid_paths if Path(p).suffix.lower() in {".docx", ".doc"}]
         imgs = [p for p in valid_paths if Path(p).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}]
 
-        if len(pdfs) > 1:
+        if pdfs and imgs:
+            self.quick_route_bar.hide()
+            self.route_files_requested.emit(pdfs + imgs, "pdf_tools:organize")
+        elif len(pdfs) > 1:
             self.quick_route_bar.hide()
             self.route_files_requested.emit(pdfs, "pdf_tools:organize")
         elif len(pdfs) == 1:
