@@ -165,6 +165,18 @@ def test_pdf_manager_view_all_in_one_workflow(qapp, two_sample_pdfs, tmp_path):
     cert_p, pwd = PDFEngine.ensure_default_signing_cert()
     assert Path(cert_p).is_file() and pwd
 
+    # 9. PDFPreviewWidget renders multi-page PDF with active vertical scrollbar
+    from docutools.ui.components.pdf_preview_widget import PDFPreviewWidget
+    preview = PDFPreviewWidget()
+    preview.resize(450, 500)
+    preview.show()
+    qapp.processEvents()
+    assert preview.load_pdf(p2, is_output=True) is True
+    qapp.processEvents()
+    assert len(preview._page_labels) == 4
+    assert preview.scroll.verticalScrollBar().maximum() > 0
+    preview.close()
+
     view.close()
 
 

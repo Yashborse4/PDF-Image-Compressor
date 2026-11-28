@@ -17,8 +17,10 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -89,10 +91,15 @@ class PDFPreviewWidget(QFrame):
         self.scroll = QScrollArea()
         self.scroll.setObjectName("previewScroll")
         self.scroll.setWidgetResizable(True)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll.verticalScrollBar().setSingleStep(36)
         self.scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         self.scroll_container = QWidget()
+        self.scroll_container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self.pages_layout = QVBoxLayout(self.scroll_container)
+        self.pages_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         self.pages_layout.setContentsMargins(12, 12, 12, 12)
         self.pages_layout.setSpacing(14)
         self.pages_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
@@ -326,6 +333,10 @@ class PDFPreviewWidget(QFrame):
             note.setAlignment(Qt.AlignmentFlag.AlignCenter)
             note.setStyleSheet("color: #6e6e73; font-size: 11px; padding: 8px;")
             self.pages_layout.addWidget(note)
+
+        self.pages_layout.activate()
+        self.scroll_container.adjustSize()
+        self.scroll.verticalScrollBar().setValue(0)
 
     def _rerender_on_resize(self) -> None:
         if not self.isVisible():
