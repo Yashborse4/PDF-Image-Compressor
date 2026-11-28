@@ -83,9 +83,8 @@ class PagePreviewDialog(QDialog):
         # --- Top Navigation & Zoom Toolbar ---
         nav_card = QFrame()
         nav_card.setProperty("class", "cardFrame")
-        nav_card.setStyleSheet("background-color: #17181c; border: 1px solid #282a30; border-radius: 6px; padding: 4px;")
         nav_layout = QHBoxLayout(nav_card)
-        nav_layout.setContentsMargins(8, 6, 8, 6)
+        nav_layout.setContentsMargins(10, 8, 10, 8)
         nav_layout.setSpacing(8)
 
         # Page navigation
@@ -95,7 +94,7 @@ class PagePreviewDialog(QDialog):
         nav_layout.addWidget(self.btn_prev)
 
         lbl_page_text = QLabel("Page")
-        lbl_page_text.setStyleSheet("font-weight: 500; color: #cbd5e1;")
+        lbl_page_text.setStyleSheet("font-weight: 600;")
         nav_layout.addWidget(lbl_page_text)
 
         self.spin_page = QSpinBox()
@@ -106,7 +105,7 @@ class PagePreviewDialog(QDialog):
         nav_layout.addWidget(self.spin_page)
 
         self.lbl_page_total = QLabel(f"of {self.total_pages}")
-        self.lbl_page_total.setStyleSheet("color: #94a3b8; font-weight: 500;")
+        self.lbl_page_total.setStyleSheet("color: #6e6e73; font-weight: 500;")
         nav_layout.addWidget(self.lbl_page_total)
 
         self.btn_next = QPushButton("Next Page ▶")
@@ -177,35 +176,32 @@ class PagePreviewDialog(QDialog):
 
         # --- Secondary Toolbar: Multi-Page Selection & Action Bar ---
         sel_card = QFrame()
-        sel_card.setStyleSheet("background-color: #121316; border: 1px solid #23252a; border-radius: 6px; padding: 4px;")
+        sel_card.setProperty("class", "cardFrame")
         sel_layout = QHBoxLayout(sel_card)
         sel_layout.setContentsMargins(10, 6, 10, 6)
         sel_layout.setSpacing(10)
 
         # Checkbox for current page
         self.chk_current_page = QCheckBox("Select This Page")
-        self.chk_current_page.setStyleSheet("font-weight: 600; font-size: 13px; color: #f1f5f9;")
+        self.chk_current_page.setStyleSheet("font-weight: 600; font-size: 13px;")
         self.chk_current_page.setToolTip("Toggle selection of currently viewed page (Space key)")
         self.chk_current_page.toggled.connect(self._on_current_page_toggled)
         sel_layout.addWidget(self.chk_current_page)
 
         div3 = QFrame()
         div3.setFrameShape(QFrame.Shape.VLine)
-        div3.setStyleSheet("color: #334155; margin: 0 4px;")
+        div3.setStyleSheet("color: #6e6e73; margin: 0 4px;")
         sel_layout.addWidget(div3)
 
         # Prominent Select All Pages Button
         self.btn_select_all = QPushButton("☑ Select All Pages")
-        self.btn_select_all.setStyleSheet(
-            "background-color: #1e3a8a; color: #ffffff; font-weight: 600; border: 1px solid #3b82f6; border-radius: 5px; padding: 5px 12px;"
-        )
+        self.btn_select_all.setProperty("infoSoft", "true")
         self.btn_select_all.setToolTip("Select every page in the document")
         self.btn_select_all.clicked.connect(self.select_all_pages)
         sel_layout.addWidget(self.btn_select_all)
 
         # Prominent Deselect All Button
         self.btn_deselect_all = QPushButton("☐ Deselect All")
-        self.btn_deselect_all.setStyleSheet("border-radius: 5px; padding: 5px 12px; color: #cbd5e1;")
         self.btn_deselect_all.setToolTip("Deselect all pages")
         self.btn_deselect_all.clicked.connect(self.deselect_all_pages)
         sel_layout.addWidget(self.btn_deselect_all)
@@ -213,16 +209,14 @@ class PagePreviewDialog(QDialog):
         # Selection Badge / Counter
         self.lbl_selection_summary = QLabel("0 of 0 pages selected")
         self.lbl_selection_summary.setStyleSheet(
-            "background-color: #1e293b; color: #38bdf8; font-weight: 600; padding: 4px 10px; border-radius: 12px; font-size: 12px;"
+            "background-color: rgba(0, 122, 255, 0.14); color: #007aff; font-weight: 600; padding: 4px 10px; border-radius: 12px; font-size: 12px;"
         )
         sel_layout.addWidget(self.lbl_selection_summary)
 
         # Remove current page button
         self.btn_delete_current = QPushButton("🗑️ Remove Page")
-        self.btn_delete_current.setToolTip("Remove this unneeded page from the assembled document (Delete key)")
-        self.btn_delete_current.setStyleSheet(
-            "background-color: #450a0a; color: #f87171; border: 1px solid #7f1d1d; border-radius: 5px; padding: 5px 10px;"
-        )
+        self.btn_delete_current.setToolTip("Remove this unneeded page (Delete key)")
+        self.btn_delete_current.setProperty("dangerSoft", "true")
         self.btn_delete_current.clicked.connect(self._delete_current_page)
         sel_layout.addWidget(self.btn_delete_current)
 
@@ -231,9 +225,6 @@ class PagePreviewDialog(QDialog):
         # Action: Extract selected pages directly
         self.btn_extract_selected = QPushButton("✂ Extract Selected Pages...")
         self.btn_extract_selected.setProperty("class", "primaryButton")
-        self.btn_extract_selected.setStyleSheet(
-            "background-color: #2563eb; color: #ffffff; font-weight: 600; border-radius: 5px; padding: 5px 14px;"
-        )
         self.btn_extract_selected.clicked.connect(self._on_extract_clicked)
         sel_layout.addWidget(self.btn_extract_selected)
 
@@ -241,11 +232,10 @@ class PagePreviewDialog(QDialog):
 
         # --- Main High-Res Preview Canvas (Scroll Area) ---
         self.scroll_area = QScrollArea()
+        self.scroll_area.setObjectName("previewScroll")
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet("background-color: #0b0c0e; border: 1px solid #1f2127; border-radius: 6px;")
 
         self.canvas_container = QWidget()
-        self.canvas_container.setStyleSheet("background-color: #0b0c0e;")
         c_layout = QVBoxLayout(self.canvas_container)
         c_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         c_layout.setContentsMargins(18, 18, 18, 18)
@@ -253,7 +243,7 @@ class PagePreviewDialog(QDialog):
         self.lbl_page_image = QLabel()
         self.lbl_page_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_page_image.setStyleSheet(
-            "background-color: #141518; border: 1px solid #2d3039; border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,0.4);"
+            "background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px;"
         )
         c_layout.addWidget(self.lbl_page_image)
 
@@ -374,11 +364,11 @@ class PagePreviewDialog(QDialog):
         self.lbl_selection_summary.setText(f"{sel_count} of {self.total_pages} pages selected")
         if sel_count > 0:
             self.lbl_selection_summary.setStyleSheet(
-                "background-color: #064e3b; color: #34d399; font-weight: 600; padding: 4px 10px; border-radius: 12px; font-size: 12px;"
+                "background-color: rgba(16, 185, 129, 0.16); color: #10b981; font-weight: 600; padding: 4px 10px; border-radius: 12px; font-size: 12px;"
             )
         else:
             self.lbl_selection_summary.setStyleSheet(
-                "background-color: #1e293b; color: #94a3b8; font-weight: 600; padding: 4px 10px; border-radius: 12px; font-size: 12px;"
+                "background-color: rgba(0, 122, 255, 0.12); color: #007aff; font-weight: 600; padding: 4px 10px; border-radius: 12px; font-size: 12px;"
             )
 
     def _go_previous_page(self) -> None:

@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
-from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtCore import Qt, QThreadPool, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -99,13 +99,6 @@ class PDFManagerView(QWidget):
         # Unified Enterprise Mode Toolbar (Single Navigation Control + Primary CTA)
         ribbon_frame = QFrame()
         ribbon_frame.setObjectName("pdfNavRibbon")
-        ribbon_frame.setStyleSheet("""
-            #pdfNavRibbon {
-                background-color: #18191e;
-                border: 1px solid #2b2d36;
-                border-radius: 10px;
-            }
-        """)
         ribbon_lay = QHBoxLayout(ribbon_frame)
         ribbon_lay.setContentsMargins(8, 6, 8, 6)
         ribbon_lay.setSpacing(4)
@@ -113,38 +106,19 @@ class PDFManagerView(QWidget):
         self.mode_btn_group = QButtonGroup(self)
         self.mode_btn_group.setExclusive(True)
         mode_buttons = [
-            ("📑 Organize && Merge", 0),
-            ("🗑️ Page Remover", 1),
-            ("✂️ Split && Extract", 2),
-            ("📉 Compress", 3),
-            ("🔒 Protect", 4),
-            ("🔏 Digital Sign", 5),
-            ("✏️ Edit Content", 6),
+            ("📑 Merge", 0),
+            ("🗑️ Remove Pages", 1),
+            ("✂️ Split", 2),
+            ("📉 Shrink", 3),
+            ("🔒 Lock / Unlock", 4),
+            ("🔏 Sign && Verify", 5),
+            ("🪄 Redact && Stamp", 6),
         ]
         for label, tab_idx in mode_buttons:
             btn = QPushButton(label)
             btn.setCheckable(True)
+            btn.setProperty("pdfTab", "true")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("""
-                QPushButton {
-                    background-color: transparent;
-                    color: #9ca3af;
-                    border: 1px solid transparent;
-                    border-radius: 7px;
-                    padding: 7px 14px;
-                    font-size: 12px;
-                    font-weight: 600;
-                }
-                QPushButton:hover {
-                    background-color: rgba(255, 255, 255, 0.06);
-                    color: #ffffff;
-                }
-                QPushButton:checked {
-                    background-color: rgba(96, 205, 255, 0.16);
-                    color: #60cdff;
-                    border: 1px solid rgba(96, 205, 255, 0.35);
-                }
-            """)
             btn.clicked.connect(lambda _, idx=tab_idx: self.switch_to_tab(idx))
             self.mode_btn_group.addButton(btn, tab_idx)
             ribbon_lay.addWidget(btn)
@@ -156,37 +130,14 @@ class PDFManagerView(QWidget):
         self.btn_toggle_preview = QPushButton("👁 Preview")
         self.btn_toggle_preview.setCheckable(True)
         self.btn_toggle_preview.setChecked(False)
-        self.btn_toggle_preview.setToolTip("Toggle Live PDF Preview & Instant Output Viewer")
+        self.btn_toggle_preview.setProperty("filterPill", "true")
+        self.btn_toggle_preview.setToolTip("Show or hide the scrollable Live PDF Preview")
         self.btn_toggle_preview.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_toggle_preview.setStyleSheet("""
-            QPushButton {
-                background-color: transparent;
-                color: #cbd5e1;
-                border: 1px solid #363844;
-                border-radius: 7px;
-                padding: 7px 12px;
-                font-size: 12px;
-                font-weight: 600;
-            }
-            QPushButton:hover {
-                background-color: rgba(255, 255, 255, 0.06);
-                color: #ffffff;
-            }
-            QPushButton:checked {
-                background-color: rgba(96, 205, 255, 0.16);
-                color: #60cdff;
-                border: 1px solid rgba(96, 205, 255, 0.4);
-            }
-        """)
         self.btn_toggle_preview.toggled.connect(self._toggle_preview_pane)
         ribbon_lay.addWidget(self.btn_toggle_preview)
 
-        self.btn_open_pdf = QPushButton("➕ Add PDF(s)...")
-        self.btn_open_pdf.setProperty("variant", "accent")
-        self.btn_open_pdf.setStyleSheet(
-            "background-color: #0078d4; color: #ffffff; border: none; "
-            "border-radius: 7px; font-weight: 600; padding: 7px 16px;"
-        )
+        self.btn_open_pdf = QPushButton("➕ Add PDF")
+        self.btn_open_pdf.setProperty("class", "primaryButton")
         self.btn_open_pdf.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_open_pdf.clicked.connect(self._select_multiple_pdfs_dialog)
         ribbon_lay.addWidget(self.btn_open_pdf)
@@ -249,18 +200,48 @@ class PDFManagerView(QWidget):
         self.preview_widget.hide()
 
     def show_input_preview(self, file_path: str | Path, password: Optional[str] = None) -> None:
-        """Load an input PDF into the live previewer (if open or when selected)."""
+        """Load an input PDF into the live previewer (show pane first so width is accurate)."""
         if file_path and Path(file_path).is_file():
-            self.preview_widget.load_pdf(file_path, password=password, is_output=False)
             if not self.preview_widget.isVisible():
+                self.preview_widget.setVisible(True)
+                self.btn_toggle_preview.blockSignals(True)
                 self.btn_toggle_preview.setChecked(True)
+                self.btn_toggle_preview.blockSignals(False)
+            self.preview_widget.load_pdf(file_path, password=password, is_output=False)
 
     def show_output_preview(self, file_path: str | Path, password: Optional[str] = None) -> None:
         """Immediately display an exported PDF in the Instant Output Viewer."""
         if file_path and Path(file_path).is_file() and str(file_path).lower().endswith(".pdf"):
-            self.preview_widget.load_pdf(file_path, password=password, is_output=True)
             if not self.preview_widget.isVisible():
+                self.preview_widget.setVisible(True)
+                self.btn_toggle_preview.blockSignals(True)
                 self.btn_toggle_preview.setChecked(True)
+                self.btn_toggle_preview.blockSignals(False)
+            self.preview_widget.load_pdf(file_path, password=password, is_output=True)
+
+    def load_files_for_tab(self, file_paths: List[str], target_tab: str = "organize") -> None:
+        """Switch to the requested PDF tool tab and pre-load the dropped file(s)."""
+        self.switch_to_tab(target_tab)
+        if not file_paths:
+            return
+        first = file_paths[0]
+        if Path(first).is_file():
+            if hasattr(self, "txt_split_file"):
+                self.txt_split_file.setText(first)
+            if hasattr(self, "txt_compress_file"):
+                self.txt_compress_file.setText(first)
+            if hasattr(self, "txt_protect_file"):
+                self.txt_protect_file.setText(first)
+            if hasattr(self, "txt_unprotect_file"):
+                self.txt_unprotect_file.setText(first)
+            if hasattr(self, "txt_tab_sign_in"):
+                self.txt_tab_sign_in.setText(first)
+            if hasattr(self, "txt_tab_verify_file"):
+                self.txt_tab_verify_file.setText(first)
+        if target_tab in {"organize", "merge", "studio", "remove", "remover", "delete", "editor", "edit"}:
+            self.add_pdf_files(file_paths)
+        elif Path(first).is_file():
+            self.show_input_preview(first)
 
     def _on_tab_changed(self, index: int) -> None:
         btn = self.mode_btn_group.button(index)
@@ -308,10 +289,6 @@ class PDFManagerView(QWidget):
         # 1. Top Document Summary Strip
         self.doc_strip_frame = QFrame()
         self.doc_strip_frame.setObjectName("docStripFrame")
-        self.doc_strip_frame.setStyleSheet(
-            "#docStripFrame { background-color: #181a22; border: 1px solid #2b2f3c; border-radius: 8px; padding: 4px; }"
-            "#docStripFrame QLabel { border: none; background: transparent; }"
-        )
         strip_layout = QHBoxLayout(self.doc_strip_frame)
         strip_layout.setContentsMargins(8, 4, 8, 4)
         strip_layout.setSpacing(8)
@@ -345,78 +322,56 @@ class PDFManagerView(QWidget):
         self.doc_strip_frame.hide()
         layout.addWidget(self.doc_strip_frame)
 
-        # 2. Page Organizer Action Toolbar
+        # 2. Clean Streamlined Page Organizer Toolbar
         self.organizer_toolbar = QFrame()
-        self.organizer_toolbar.setProperty("class", "cardFrame")
+        self.organizer_toolbar.setObjectName("organizerToolbar")
         tb_layout = QHBoxLayout(self.organizer_toolbar)
-        tb_layout.setContentsMargins(8, 6, 8, 6)
+        tb_layout.setContentsMargins(10, 6, 10, 6)
         tb_layout.setSpacing(6)
 
-        # Selection tools
         btn_sel_all = QPushButton("Select All")
         btn_sel_all.clicked.connect(self._select_all_pages)
         tb_layout.addWidget(btn_sel_all)
 
-        btn_desel_all = QPushButton("Deselect All")
+        btn_desel_all = QPushButton("Clear")
+        btn_desel_all.setToolTip("Clear page selection")
         btn_desel_all.clicked.connect(self._deselect_all_pages)
         tb_layout.addWidget(btn_desel_all)
 
-        btn_invert = QPushButton("Invert")
-        btn_invert.setToolTip("Invert page selections")
-        btn_invert.clicked.connect(self._invert_selection)
-        tb_layout.addWidget(btn_invert)
-
         div1 = QFrame()
         div1.setFrameShape(QFrame.Shape.VLine)
-        div1.setStyleSheet("color: #334155; margin: 0 4px;")
+        div1.setStyleSheet("color: rgba(128, 128, 128, 0.35); margin: 0 4px;")
         tb_layout.addWidget(div1)
 
-        # Bulk Remove
-        self.btn_remove_selected = QPushButton("🗑️ Remove Selected")
-        self.btn_remove_selected.setToolTip("Delete all checked pages from the assembled document")
-        self.btn_remove_selected.setStyleSheet(
-            "background-color: #450a0a; color: #f87171; border: 1px solid #7f1d1d; border-radius: 4px; font-weight: 600; padding: 4px 10px;"
-        )
-        self.btn_remove_selected.clicked.connect(self._remove_selected_pages)
-        tb_layout.addWidget(self.btn_remove_selected)
-
-        # Undo button
-        self.btn_undo_studio = QPushButton("↩️ Undo")
-        self.btn_undo_studio.setEnabled(False)
-        self.btn_undo_studio.setToolTip("Restore last removed or modified page (Undo)")
-        self.btn_undo_studio.clicked.connect(self.undo_last_action)
-        tb_layout.addWidget(self.btn_undo_studio)
-
-        # Bulk Rotate
-        self.btn_rotate_selected = QPushButton("⟳ Rotate Selected 90°")
-        self.btn_rotate_selected.setToolTip("Rotate checked pages 90 degrees clockwise")
+        self.btn_rotate_selected = QPushButton("⟳ Rotate 90°")
+        self.btn_rotate_selected.setToolTip("Rotate checked pages 90° clockwise")
         self.btn_rotate_selected.clicked.connect(self._rotate_selected_pages)
         tb_layout.addWidget(self.btn_rotate_selected)
 
-        # Large View Inspector
+        self.btn_remove_selected = QPushButton("🗑️ Delete Selected")
+        self.btn_remove_selected.setToolTip("Remove all checked pages")
+        self.btn_remove_selected.setProperty("dangerSoft", "true")
+        self.btn_remove_selected.clicked.connect(self._remove_selected_pages)
+        tb_layout.addWidget(self.btn_remove_selected)
+
+        self.btn_undo_studio = QPushButton("↩️ Undo")
+        self.btn_undo_studio.setEnabled(False)
+        self.btn_undo_studio.setToolTip("Undo last page change")
+        self.btn_undo_studio.setProperty("infoSoft", "true")
+        self.btn_undo_studio.clicked.connect(self.undo_last_action)
+        tb_layout.addWidget(self.btn_undo_studio)
+
         self.btn_inspect_large = QPushButton("🔍 View Large")
-        self.btn_inspect_large.setToolTip("Open full-size page inspector with zoom, selection, and rotation")
-        self.btn_inspect_large.setStyleSheet(
-            "font-weight: 600; padding: 4px 10px; background-color: #1e3a8a; border: 1px solid #3b82f6; border-radius: 4px; color: #ffffff;"
-        )
+        self.btn_inspect_large.setToolTip("Inspect and zoom pages in a large viewer")
+        self.btn_inspect_large.setProperty("infoSoft", "true")
         self.btn_inspect_large.clicked.connect(lambda: self._open_large_preview(0))
         tb_layout.addWidget(self.btn_inspect_large)
 
-        # Digital Signature Suite
-        self.btn_digital_sign = QPushButton("🔏 Digital Signature...")
-        self.btn_digital_sign.setToolTip("Open cryptographic digital signature & verification suite")
-        self.btn_digital_sign.setStyleSheet(
-            "font-weight: 600; padding: 4px 10px; background-color: #065f46; border: 1px solid #059669; border-radius: 4px; color: #ffffff;"
-        )
-        self.btn_digital_sign.clicked.connect(self._open_digital_signature_suite)
-        tb_layout.addWidget(self.btn_digital_sign)
-
         tb_layout.addStretch()
 
-        # Thumbnail Size selector
         self.combo_thumb_size = QComboBox()
-        self.combo_thumb_size.addItems(["Grid: Normal (180px)", "Grid: Large (240px)", "Grid: X-Large (310px)"])
-        self.combo_thumb_size.setToolTip("Adjust thumbnail size in page organizer")
+        self.combo_thumb_size.addItems(["Size: Normal", "Size: Large", "Size: Extra Large"])
+        self.combo_thumb_size.setToolTip("Resize page previews")
         self.combo_thumb_size.currentIndexChanged.connect(self._on_thumb_size_changed)
         tb_layout.addWidget(self.combo_thumb_size)
 
@@ -442,10 +397,9 @@ class PDFManagerView(QWidget):
         grid_vbox.addWidget(self.studio_drop)
 
         self.thumbnail_scroll = QScrollArea()
+        self.thumbnail_scroll.setObjectName("thumbnailScroll")
         self.thumbnail_scroll.setWidgetResizable(True)
-        self.thumbnail_scroll.setStyleSheet("background-color: #0d0e11; border: 1px solid #1f2127; border-radius: 6px;")
         self.thumbnail_container = QWidget()
-        self.thumbnail_container.setStyleSheet("background-color: #0d0e11;")
         self.thumbnail_grid = QGridLayout(self.thumbnail_container)
         self.thumbnail_grid.setSpacing(12)
         self.thumbnail_grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -460,10 +414,6 @@ class PDFManagerView(QWidget):
         self.options_panel.setObjectName("pdfOptionsPanel")
         self.options_panel.setMinimumWidth(320)
         self.options_panel.setMaximumWidth(420)
-        self.options_panel.setStyleSheet(
-            "#pdfOptionsPanel { background-color: #181a22; border: 1px solid #2b2f3c; border-radius: 10px; }"
-            "#pdfOptionsPanel QLabel, #pdfOptionsPanel QCheckBox, #pdfOptionsPanel QRadioButton { border: none; background: transparent; }"
-        )
 
         panel_scroll = QScrollArea()
         panel_scroll.setWidgetResizable(True)
@@ -475,73 +425,78 @@ class PDFManagerView(QWidget):
         panel_layout.setContentsMargins(14, 14, 14, 14)
         panel_layout.setSpacing(12)
 
-        lbl_panel_title = QLabel("Ready & Export PDF")
-        lbl_panel_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #60a5fa;")
+        lbl_panel_title = QLabel("Save & Export PDF")
+        lbl_panel_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #007aff;")
         panel_layout.addWidget(lbl_panel_title)
 
-        lbl_panel_sub = QLabel("Configure all output options in this window and export your finished PDF instantly.")
-        lbl_panel_sub.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_panel_sub = QLabel("Export your combined PDF as-is, or check any optional extras below.")
+        lbl_panel_sub.setStyleSheet("color: #6e6e73; font-size: 11px;")
         lbl_panel_sub.setWordWrap(True)
         panel_layout.addWidget(lbl_panel_sub)
 
         # Live export summary card
         self.summary_badge = QFrame()
-        self.summary_badge.setStyleSheet("background-color: #1e293b; border-radius: 6px; padding: 8px;")
+        self.summary_badge.setProperty("class", "cardFrame")
         sum_lay = QVBoxLayout(self.summary_badge)
-        sum_lay.setContentsMargins(8, 8, 8, 8)
+        sum_lay.setContentsMargins(10, 8, 10, 8)
         sum_lay.setSpacing(4)
         self.lbl_sum_pages = QLabel("Pages to Export: 0")
-        self.lbl_sum_pages.setStyleSheet("font-weight: 700; color: #38bdf8; font-size: 13px;")
+        self.lbl_sum_pages.setStyleSheet("font-weight: 700; color: #007aff; font-size: 13px;")
         self.lbl_sum_docs = QLabel("Merged Documents: 0")
-        self.lbl_sum_docs.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self.lbl_sum_docs.setStyleSheet("color: #6e6e73; font-size: 11px;")
         sum_lay.addWidget(self.lbl_sum_pages)
         sum_lay.addWidget(self.lbl_sum_docs)
         panel_layout.addWidget(self.summary_badge)
 
         # Scope Selection
-        grp_scope = QGroupBox("Export Scope")
-        grp_scope.setStyleSheet("font-weight: 600; color: #cbd5e1;")
+        grp_scope = QGroupBox("Pages to Include")
         lay_scope = QVBoxLayout(grp_scope)
         lay_scope.setSpacing(6)
-        self.rad_export_all = QRadioButton("Export All Remaining Pages")
+        self.rad_export_all = QRadioButton("All Pages")
         self.rad_export_all.setChecked(True)
         self.rad_export_all.toggled.connect(self._update_export_summary)
-        self.rad_export_selected = QRadioButton("Export Selected Pages Only")
+        self.rad_export_selected = QRadioButton("Checked Pages Only")
         self.rad_export_selected.toggled.connect(self._update_export_summary)
         lay_scope.addWidget(self.rad_export_all)
         lay_scope.addWidget(self.rad_export_selected)
         panel_layout.addWidget(grp_scope)
 
-        # Option: Compression
-        grp_comp = QGroupBox("📉 PDF Compression")
-        grp_comp.setStyleSheet("font-weight: 600; color: #cbd5e1;")
+        # Option: Compression (progressive disclosure)
+        grp_comp = QGroupBox("Optional: Make File Smaller")
         lay_comp = QVBoxLayout(grp_comp)
         lay_comp.setSpacing(6)
-        self.chk_compress = QCheckBox("Compress Output PDF")
-        self.chk_compress.setToolTip("Shrink file size via pikepdf stream deflation and media optimization")
+        self.chk_compress = QCheckBox("Shrink output PDF size")
+        self.chk_compress.setToolTip("Make the saved PDF smaller for email or upload")
         lay_comp.addWidget(self.chk_compress)
 
-        row_prof = QHBoxLayout()
-        row_prof.addWidget(QLabel("Profile:"))
+        self.frame_comp_opts = QFrame()
+        row_prof = QHBoxLayout(self.frame_comp_opts)
+        row_prof.setContentsMargins(0, 2, 0, 0)
+        row_prof.addWidget(QLabel("Level:"))
         self.combo_compress_profile = QComboBox()
-        self.combo_compress_profile.addItems(["Medium (Balanced)", "High (Maximum Compression)", "Low (Fast / High Quality)"])
+        self.combo_compress_profile.addItems(["Balanced (Recommended)", "Smallest Size", "Best Quality"])
         self.combo_compress_profile.setCurrentIndex(0)
         row_prof.addWidget(self.combo_compress_profile)
-        lay_comp.addLayout(row_prof)
+        lay_comp.addWidget(self.frame_comp_opts)
+        self.frame_comp_opts.hide()
+        self.chk_compress.toggled.connect(self.frame_comp_opts.setVisible)
         panel_layout.addWidget(grp_comp)
 
-        # Option: Security & Password
-        grp_sec = QGroupBox("🔒 Password Protection")
-        grp_sec.setStyleSheet("font-weight: 600; color: #cbd5e1;")
+        # Option: Security & Password (progressive disclosure)
+        grp_sec = QGroupBox("Optional: Password Lock")
         lay_sec = QVBoxLayout(grp_sec)
         lay_sec.setSpacing(6)
-        self.chk_protect = QCheckBox("Encrypt with AES-256")
+        self.chk_protect = QCheckBox("Lock with a password")
         lay_sec.addWidget(self.chk_protect)
 
+        self.frame_sec_opts = QFrame()
+        lay_sec_opts = QVBoxLayout(self.frame_sec_opts)
+        lay_sec_opts.setContentsMargins(0, 2, 0, 0)
+        lay_sec_opts.setSpacing(6)
         self.txt_protect_pwd = QLineEdit()
         self.txt_protect_pwd.setEchoMode(QLineEdit.EchoMode.Password)
         self.txt_protect_pwd.setPlaceholderText("Enter password to open PDF")
-        lay_sec.addWidget(self.txt_protect_pwd)
+        lay_sec_opts.addWidget(self.txt_protect_pwd)
 
         row_perms = QHBoxLayout()
         self.chk_allow_print = QCheckBox("Allow Printing")
@@ -550,105 +505,103 @@ class PDFManagerView(QWidget):
         self.chk_allow_copy.setChecked(True)
         row_perms.addWidget(self.chk_allow_print)
         row_perms.addWidget(self.chk_allow_copy)
-        lay_sec.addLayout(row_perms)
+        lay_sec_opts.addLayout(row_perms)
+        lay_sec.addWidget(self.frame_sec_opts)
+        self.frame_sec_opts.hide()
+        self.chk_protect.toggled.connect(self.frame_sec_opts.setVisible)
         panel_layout.addWidget(grp_sec)
 
-        # Option: Watermark
-        grp_wm = QGroupBox("🖋️ Watermark / Stamp")
-        grp_wm.setStyleSheet("font-weight: 600; color: #cbd5e1;")
+        # Option: Watermark (progressive disclosure)
+        grp_wm = QGroupBox("Optional: Watermark")
         lay_wm = QVBoxLayout(grp_wm)
         lay_wm.setSpacing(6)
-        self.chk_watermark = QCheckBox("Apply Watermark Across Pages")
+        self.chk_watermark = QCheckBox("Add watermark text")
         lay_wm.addWidget(self.chk_watermark)
 
+        self.frame_wm_opts = QFrame()
+        lay_wm_opts = QVBoxLayout(self.frame_wm_opts)
+        lay_wm_opts.setContentsMargins(0, 2, 0, 0)
+        lay_wm_opts.setSpacing(6)
         self.txt_watermark = QLineEdit("CONFIDENTIAL")
-        lay_wm.addWidget(self.txt_watermark)
+        lay_wm_opts.addWidget(self.txt_watermark)
 
         row_tags = QHBoxLayout()
         row_tags.setSpacing(4)
         for tag in ["CONFIDENTIAL", "APPROVED", "DRAFT", "FINAL"]:
             btn_t = QPushButton(tag)
-            btn_t.setStyleSheet("font-size: 10px; padding: 2px 5px;")
+            btn_t.setStyleSheet("font-size: 10px; padding: 3px 6px; min-height: 0px;")
             btn_t.clicked.connect(lambda chk=False, t=tag: self.txt_watermark.setText(t))
             row_tags.addWidget(btn_t)
-        lay_wm.addLayout(row_tags)
+        lay_wm_opts.addLayout(row_tags)
+        lay_wm.addWidget(self.frame_wm_opts)
+        self.frame_wm_opts.hide()
+        self.chk_watermark.toggled.connect(self.frame_wm_opts.setVisible)
         panel_layout.addWidget(grp_wm)
 
-        # Option: Digital Signature
-        grp_sign = QGroupBox("🔏 Digital Signature (PAdES / PKCS#7)")
-        grp_sign.setStyleSheet("font-weight: 600; color: #cbd5e1;")
+        # Option: Digital Signature (1-click auto cert by default!)
+        grp_sign = QGroupBox("Optional: Sign & Verify")
         lay_sign = QVBoxLayout(grp_sign)
         lay_sign.setSpacing(6)
-        self.chk_sign = QCheckBox("Digitally Sign Output Document")
-        self.chk_sign.setToolTip("Apply tamper-evident cryptographic digital signature with X.509 certificate")
+        self.chk_sign = QCheckBox("Sign & mark as verified PDF")
+        self.chk_sign.setToolTip("Automatically sign and verify your PDF — no setup needed")
         lay_sign.addWidget(self.chk_sign)
 
         self.frame_sign_opts = QFrame()
         lay_so = QVBoxLayout(self.frame_sign_opts)
-        lay_so.setContentsMargins(0, 0, 0, 0)
+        lay_so.setContentsMargins(0, 2, 0, 0)
         lay_so.setSpacing(6)
+
+        self.chk_sign_visible = QCheckBox("Add visible 'Verified' stamp on page")
+        self.chk_sign_visible.setChecked(True)
+        lay_so.addWidget(self.chk_sign_visible)
+
+        self.chk_studio_custom_cert = QCheckBox("Use custom certificate (.p12 / .pfx)")
+        self.chk_studio_custom_cert.setChecked(False)
+        lay_so.addWidget(self.chk_studio_custom_cert)
+
+        self.studio_cert_box = QWidget()
+        cert_lay = QVBoxLayout(self.studio_cert_box)
+        cert_lay.setContentsMargins(0, 0, 0, 0)
+        cert_lay.setSpacing(6)
 
         row_c = QHBoxLayout()
         self.txt_sign_cert = QLineEdit()
         self.txt_sign_cert.setPlaceholderText("Path to .p12/.pfx certificate...")
-        saved_c = self.db.get_setting("last_signing_cert", "")
-        if saved_c and Path(saved_c).is_file():
-            self.txt_sign_cert.setText(saved_c)
         row_c.addWidget(self.txt_sign_cert, stretch=1)
         btn_browse_c = QPushButton("Browse...")
         btn_browse_c.clicked.connect(self._browse_signing_cert)
         row_c.addWidget(btn_browse_c)
-        lay_so.addLayout(row_c)
+        cert_lay.addLayout(row_c)
 
         self.txt_sign_pwd = QLineEdit()
         self.txt_sign_pwd.setEchoMode(QLineEdit.EchoMode.Password)
         self.txt_sign_pwd.setPlaceholderText("Certificate password")
-        lay_so.addWidget(self.txt_sign_pwd)
+        cert_lay.addWidget(self.txt_sign_pwd)
 
-        self.txt_sign_reason = QLineEdit("Approved")
+        self.txt_sign_reason = QLineEdit("Verified & Approved")
         self.txt_sign_reason.setPlaceholderText("Signing reason (optional)")
-        lay_so.addWidget(self.txt_sign_reason)
+        cert_lay.addWidget(self.txt_sign_reason)
 
         self.txt_sign_loc = QLineEdit()
         self.txt_sign_loc.setPlaceholderText("Location (optional)")
-        lay_so.addWidget(self.txt_sign_loc)
+        cert_lay.addWidget(self.txt_sign_loc)
 
-        self.chk_sign_visible = QCheckBox("Include Visual Signature Stamp")
-        self.chk_sign_visible.setChecked(True)
-        lay_so.addWidget(self.chk_sign_visible)
-
-        btn_create_cert_link = QPushButton("🔑 Create Test Certificate...")
-        btn_create_cert_link.setStyleSheet("font-size: 11px; color: #34d399; text-align: left; background: transparent; border: none; padding: 2px 0;")
-        btn_create_cert_link.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_create_cert_link.clicked.connect(self._open_create_cert_dialog)
-        lay_so.addWidget(btn_create_cert_link)
+        self.studio_cert_box.hide()
+        self.chk_studio_custom_cert.toggled.connect(self.studio_cert_box.setVisible)
+        lay_so.addWidget(self.studio_cert_box)
 
         self.frame_sign_opts.hide()
         self.chk_sign.toggled.connect(self.frame_sign_opts.setVisible)
         lay_sign.addWidget(self.frame_sign_opts)
         panel_layout.addWidget(grp_sign)
 
-        # Split shortcuts
-        grp_split_quick = QGroupBox("✂️ Split Options")
-        grp_split_quick.setStyleSheet("font-weight: 600; color: #cbd5e1;")
-        lay_sq = QHBoxLayout(grp_split_quick)
-        lay_sq.setSpacing(6)
-        btn_sq_ranges = QPushButton("Split by Ranges...")
-        btn_sq_ranges.clicked.connect(self._quick_split_ranges)
-        btn_sq_chunks = QPushButton("Split Every N Pages...")
-        btn_sq_chunks.clicked.connect(self._quick_split_chunks)
-        lay_sq.addWidget(btn_sq_ranges)
-        lay_sq.addWidget(btn_sq_chunks)
-        panel_layout.addWidget(grp_split_quick)
-
         panel_layout.addStretch()
 
         # Primary Big Export Action Button
-        self.btn_export_ready = QPushButton("🚀 Save / Export Ready PDF...")
+        self.btn_export_ready = QPushButton("💾 Save & Export PDF...")
         self.btn_export_ready.setProperty("class", "primaryButton")
-        self.btn_export_ready.setStyleSheet(
-            "background-color: #2563eb; color: #ffffff; font-weight: 700; font-size: 13px; padding: 12px; border-radius: 6px;"
-        )
+        self.btn_export_ready.setMinimumHeight(42)
+        self.btn_export_ready.setStyleSheet("font-size: 13.5px; font-weight: 700;")
         self.btn_export_ready.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_export_ready.clicked.connect(self._execute_assemble_ready_pdf)
         panel_layout.addWidget(self.btn_export_ready)
@@ -796,16 +749,21 @@ class PDFManagerView(QWidget):
 
         layout.addWidget(tools_tab)
 
+        lbl_ed_hint = QLabel("Tip: Click anywhere on the page image below to choose where your text or stamp will appear.")
+        lbl_ed_hint.setStyleSheet("color: #6e6e73; font-size: 11.5px; padding-left: 2px;")
+        layout.addWidget(lbl_ed_hint)
+
         # Editor Canvas
         self.editor_scroll = QScrollArea()
+        self.editor_scroll.setObjectName("previewScroll")
         self.editor_scroll.setWidgetResizable(True)
         self.editor_canvas_container = QWidget()
         c_vlay = QVBoxLayout(self.editor_canvas_container)
         c_vlay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.editor_canvas_lbl = QLabel("Open a PDF file to view and edit pages.")
+        self.editor_canvas_lbl = QLabel("Add a PDF file to redact words, insert text, or place a stamp.")
         self.editor_canvas_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.editor_canvas_lbl.setStyleSheet("background-color: #111215; border: 1px solid #282a30; border-radius: 4px;")
+        self.editor_canvas_lbl.setStyleSheet("background-color: #ffffff; color: #48484a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 20px;")
         self.editor_canvas_lbl.mousePressEvent = self._on_canvas_clicked
         c_vlay.addWidget(self.editor_canvas_lbl)
 
@@ -823,19 +781,15 @@ class PDFManagerView(QWidget):
         # Action Bar
         bar = QFrame()
         bar.setObjectName("removerToolbar")
-        bar.setStyleSheet(
-            "#removerToolbar { background-color: #181a22; border: 1px solid #2b2f3c; border-radius: 10px; }"
-            "#removerToolbar QLabel { border: none; background: transparent; }"
-        )
         bar_lay = QHBoxLayout(bar)
         bar_lay.setContentsMargins(12, 8, 12, 8)
         bar_lay.setSpacing(8)
 
-        lbl_r_title = QLabel("🗑️ Visual Page Remover")
-        lbl_r_title.setStyleSheet("font-weight: 700; font-size: 13.5px; color: #60cdff;")
+        lbl_r_title = QLabel("🗑️ Remove PDF Pages")
+        lbl_r_title.setStyleSheet("font-weight: 700; font-size: 13.5px; color: #007aff;")
         bar_lay.addWidget(lbl_r_title)
 
-        btn_load = QPushButton("+ Load PDF...")
+        btn_load = QPushButton("+ Add PDF...")
         btn_load.clicked.connect(self._select_multiple_pdfs_dialog)
         bar_lay.addWidget(btn_load)
 
@@ -843,37 +797,31 @@ class PDFManagerView(QWidget):
         btn_sel_all.clicked.connect(self._remover_select_all)
         bar_lay.addWidget(btn_sel_all)
 
-        btn_desel_all = QPushButton("Deselect All")
+        btn_desel_all = QPushButton("Clear")
         btn_desel_all.clicked.connect(self._remover_deselect_all)
         bar_lay.addWidget(btn_desel_all)
 
         self.btn_undo_remover = QPushButton("↩️ Undo")
         self.btn_undo_remover.setEnabled(False)
         self.btn_undo_remover.setToolTip("Restore last deleted or modified page")
-        self.btn_undo_remover.setStyleSheet(
-            "QPushButton { background-color: #1e293b; color: #93c5fd; border: 1px solid #334155; border-radius: 6px; font-weight: 600; padding: 5px 12px; }"
-            "QPushButton:disabled { color: #64748b; background-color: transparent; border-color: #272932; }"
-        )
+        self.btn_undo_remover.setProperty("infoSoft", "true")
         self.btn_undo_remover.clicked.connect(self.undo_last_action)
         bar_lay.addWidget(self.btn_undo_remover)
 
-        btn_remove_checked = QPushButton("🗑️ Remove Checked")
-        btn_remove_checked.setStyleSheet(
-            "background-color: #450a0a; color: #f87171; border: 1px solid #7f1d1d; border-radius: 6px; font-weight: 600; padding: 5px 12px;"
-        )
+        btn_remove_checked = QPushButton("🗑️ Delete Checked")
+        btn_remove_checked.setProperty("dangerSoft", "true")
         btn_remove_checked.clicked.connect(self._remover_remove_checked)
         bar_lay.addWidget(btn_remove_checked)
 
         bar_lay.addStretch()
 
         self.lbl_remover_count = QLabel("0 pages")
-        self.lbl_remover_count.setStyleSheet("color: #94a3b8; font-weight: 600; font-size: 11.5px;")
+        self.lbl_remover_count.setStyleSheet("color: #6e6e73; font-weight: 600; font-size: 11.5px;")
         bar_lay.addWidget(self.lbl_remover_count)
 
-        btn_export_cleaned = QPushButton("💾 Export Cleaned PDF...")
-        btn_export_cleaned.setStyleSheet(
-            "background-color: #059669; color: #ffffff; border: none; border-radius: 7px; font-weight: 700; padding: 6px 14px;"
-        )
+        btn_export_cleaned = QPushButton("💾 Save Cleaned PDF...")
+        btn_export_cleaned.setProperty("class", "successButton")
+        btn_export_cleaned.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_export_cleaned.clicked.connect(self._execute_export_cleaned_pdf)
         bar_lay.addWidget(btn_export_cleaned)
 
@@ -881,8 +829,8 @@ class PDFManagerView(QWidget):
 
         # Empty Drop Zone
         self.remover_drop = DropZone(
-            title="Drop a PDF here to visually inspect and delete pages",
-            subtitle="Each page displays a large preview with a ✕ cross button to delete and ↩️ Undo to restore",
+            title="Drop a PDF here to see pages and remove ones you don't need",
+            subtitle="Click the red ✕ button on any page to remove it — or click Undo if you change your mind",
             file_filter="PDF Documents (*.pdf)",
             multi_select=True,
         )
@@ -891,10 +839,9 @@ class PDFManagerView(QWidget):
 
         # Scrollable Page Grid
         self.remover_scroll = QScrollArea()
+        self.remover_scroll.setObjectName("removerScroll")
         self.remover_scroll.setWidgetResizable(True)
-        self.remover_scroll.setStyleSheet("background-color: #0e1015; border: 1px solid #232631; border-radius: 8px;")
         self.remover_container = QWidget()
-        self.remover_container.setStyleSheet("background-color: #0e1015;")
         self.remover_grid = QGridLayout(self.remover_container)
         self.remover_grid.setContentsMargins(14, 14, 14, 14)
         self.remover_grid.setSpacing(14)
@@ -904,133 +851,202 @@ class PDFManagerView(QWidget):
         layout.addWidget(self.remover_scroll, stretch=1)
 
     # =========================================================================
-    # TAB 3: SPLIT DOCUMENT
+    # TAB 3: SPLIT DOCUMENT (Scroll-safe + Drop Zone + Simple Controls)
     # =========================================================================
     def _build_split_tab(self) -> None:
-        layout = QVBoxLayout(self.tab_split)
-        layout.setContentsMargins(14, 14, 14, 14)
+        outer = QVBoxLayout(self.tab_split)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
 
         card = QFrame()
         card.setProperty("class", "cardFrame")
         card_layout = QVBoxLayout(card)
-        card_layout.setSpacing(12)
+        card_layout.setContentsMargins(20, 18, 20, 18)
+        card_layout.setSpacing(14)
 
-        lbl_info = QLabel("Split Options for Current Workspace or Selected Document")
-        lbl_info.setStyleSheet("font-weight: bold; font-size: 14px;")
+        lbl_info = QLabel("✂️ Split a PDF Into Smaller Files")
+        lbl_info.setStyleSheet("font-weight: 700; font-size: 16px;")
         card_layout.addWidget(lbl_info)
 
-        grp_range = QGroupBox("Mode A: Split by Page Ranges")
+        lbl_sub = QLabel("Drop any PDF below, then choose which pages you want to pull out into separate files.")
+        lbl_sub.setStyleSheet("color: #6e6e73; font-size: 12px;")
+        lbl_sub.setWordWrap(True)
+        card_layout.addWidget(lbl_sub)
+
+        self.split_drop_zone = DropZone(
+            title="Drop PDF here to split",
+            subtitle="Or click Browse to choose a PDF file",
+            file_filter="PDF Documents (*.pdf)",
+            multi_select=False,
+        )
+        self.split_drop_zone.files_dropped.connect(self._on_split_file_dropped)
+        card_layout.addWidget(self.split_drop_zone)
+
+        row_src = QHBoxLayout()
+        row_src.addWidget(QLabel("PDF File:"))
+        self.txt_split_file = QLineEdit()
+        self.txt_split_file.setPlaceholderText("Choose or drop a PDF (uses workspace pages if left empty)...")
+        if self._get_first_doc_path():
+            self.txt_split_file.setText(self._get_first_doc_path())
+        row_src.addWidget(self.txt_split_file, stretch=1)
+        btn_split_browse = QPushButton("Browse…")
+        btn_split_browse.clicked.connect(self._browse_split_file)
+        row_src.addWidget(btn_split_browse)
+        card_layout.addLayout(row_src)
+
+        grp_range = QGroupBox("Option 1: Keep Specific Page Numbers")
         lay_range = QVBoxLayout(grp_range)
-        lbl_hint = QLabel("Enter ranges separated by commas (e.g. '1-3, 5, 8-10'):")
-        lbl_hint.setStyleSheet("color: #9ca3af; font-size: 12px;")
+        lbl_hint = QLabel("Type the page numbers you want, separated by commas (example: 1-3, 5, 8-10):")
+        lbl_hint.setStyleSheet("color: #6e6e73; font-size: 12px;")
         self.txt_ranges = QLineEdit("1-2, 3-4")
         lay_range.addWidget(lbl_hint)
         lay_range.addWidget(self.txt_ranges)
-        self.btn_split_ranges = QPushButton("Split by Defined Ranges...")
+        self.btn_split_ranges = QPushButton("✂️ Split by Page Numbers...")
         self.btn_split_ranges.setProperty("class", "primaryButton")
+        self.btn_split_ranges.setMinimumHeight(38)
         self.btn_split_ranges.clicked.connect(self._quick_split_ranges)
         lay_range.addWidget(self.btn_split_ranges)
         card_layout.addWidget(grp_range)
 
-        grp_chunk = QGroupBox("Mode B: Split Every N Pages")
+        grp_chunk = QGroupBox("Option 2: Split Into Equal Parts")
         lay_chunk = QHBoxLayout(grp_chunk)
-        lay_chunk.addWidget(QLabel("Pages per split file:"))
+        lay_chunk.addWidget(QLabel("Pages per new file:"))
         self.spin_chunk_size = QSpinBox()
         self.spin_chunk_size.setRange(1, 500)
         self.spin_chunk_size.setValue(1)
         lay_chunk.addWidget(self.spin_chunk_size)
         lay_chunk.addStretch()
-        self.btn_split_chunks = QPushButton("Split Every N Pages...")
+        self.btn_split_chunks = QPushButton("✂️ Split Equally...")
         self.btn_split_chunks.setProperty("class", "primaryButton")
+        self.btn_split_chunks.setMinimumHeight(38)
         self.btn_split_chunks.clicked.connect(self._quick_split_chunks)
         lay_chunk.addWidget(self.btn_split_chunks)
         card_layout.addWidget(grp_chunk)
 
         layout.addWidget(card)
         layout.addStretch()
+        scroll.setWidget(inner)
+
+    def _browse_split_file(self) -> None:
+        file_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Split", "", "PDF Files (*.pdf)")
+        if file_path:
+            self._on_split_file_dropped([file_path])
+
+    def _on_split_file_dropped(self, files: List[str]) -> None:
+        if files and Path(files[0]).is_file():
+            self.txt_split_file.setText(files[0])
+            self.show_input_preview(files[0])
 
     # =========================================================================
-    # TAB 3: DEDICATED PDF COMPRESSION & STREAM OPTIMIZATION
+    # TAB 4: SHRINK PDF SIZE (Plain English + Drop Zone + Scroll-Safe)
     # =========================================================================
     def _build_compress_tab(self) -> None:
-        layout = QVBoxLayout(self.tab_compress)
-        layout.setContentsMargins(14, 14, 14, 14)
+        outer = QVBoxLayout(self.tab_compress)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
+        layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
 
         card = QFrame()
         card.setProperty("class", "cardFrame")
         card_layout = QVBoxLayout(card)
-        card_layout.setSpacing(16)
+        card_layout.setContentsMargins(20, 18, 20, 18)
+        card_layout.setSpacing(14)
 
-        # Header
         h_box = QHBoxLayout()
         icon_lbl = QLabel("📉")
         icon_lbl.setStyleSheet("font-size: 24px;")
         h_box.addWidget(icon_lbl)
         h_text = QVBoxLayout()
-        t_lbl = QLabel("Fast PDF Compression & Stream Optimization")
-        t_lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #60cdff;")
-        s_lbl = QLabel("Shrink document size up to 80% using deep stream deflation and intelligent image downsampling.")
-        s_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
+        t_lbl = QLabel("Shrink PDF File Size")
+        t_lbl.setStyleSheet("font-size: 16px; font-weight: 700; color: #007aff;")
+        s_lbl = QLabel("Make large PDFs smaller for email, WhatsApp, or online upload limits — while keeping text crisp.")
+        s_lbl.setStyleSheet("color: #6e6e73; font-size: 12px;")
+        s_lbl.setWordWrap(True)
         h_text.addWidget(t_lbl)
         h_text.addWidget(s_lbl)
-        h_box.addLayout(h_text)
-        h_box.addStretch()
+        h_box.addLayout(h_text, stretch=1)
         card_layout.addLayout(h_box)
 
-        # Source PDF Selection
-        grp_source = QGroupBox("Source PDF File")
+        self.compress_drop_zone = DropZone(
+            title="Drop a PDF here to make it smaller",
+            subtitle="Or click Browse below to pick a PDF",
+            file_filter="PDF Documents (*.pdf)",
+            multi_select=False,
+        )
+        self.compress_drop_zone.files_dropped.connect(self._on_compress_file_dropped)
+        card_layout.addWidget(self.compress_drop_zone)
+
+        grp_source = QGroupBox("PDF File")
         lay_source = QHBoxLayout(grp_source)
         self.txt_compress_file = QLineEdit()
-        self.txt_compress_file.setPlaceholderText("Select or drop a PDF document to compress...")
+        self.txt_compress_file.setPlaceholderText("Choose or drop a PDF to shrink...")
         if self._get_first_doc_path():
             self.txt_compress_file.setText(self._get_first_doc_path())
         lay_source.addWidget(self.txt_compress_file, stretch=1)
-        btn_browse_comp = QPushButton("Browse...")
+        btn_browse_comp = QPushButton("Browse…")
         btn_browse_comp.clicked.connect(self._browse_compress_file)
         lay_source.addWidget(btn_browse_comp)
         card_layout.addWidget(grp_source)
 
-        # Compression Presets
-        grp_level = QGroupBox("Compression Profile")
+        grp_level = QGroupBox("How Much Should We Shrink It?")
         lay_level = QVBoxLayout(grp_level)
         self.combo_compress_level = QComboBox()
         self.combo_compress_level.addItems([
-            "Medium (Balanced — Recommended: Deflate streams & 75% quality raster media)",
-            "High (Maximum Deflation — Aggressive compression for email, storage, and web sharing)",
-            "Low (Gentle — Lossless stream deflation, retains 85% image quality)"
+            "Balanced (Recommended — Good mix of smaller size and clear pictures)",
+            "Smallest Size (Best for strict email or website size limits)",
+            "Light Shrink (Keep highest possible photo quality)",
         ])
         self.combo_compress_level.setCurrentIndex(0)
         lay_level.addWidget(self.combo_compress_level)
         card_layout.addWidget(grp_level)
 
-        # Output Destination
-        grp_out = QGroupBox("Output File Destination")
+        grp_out = QGroupBox("Save File As (Optional)")
         lay_out = QHBoxLayout(grp_out)
         self.txt_compress_out = QLineEdit()
-        self.txt_compress_out.setPlaceholderText("Output PDF path (leave blank for automatic _compressed.pdf)...")
+        self.txt_compress_out.setPlaceholderText("Leave empty to choose save location when you click Shrink...")
         lay_out.addWidget(self.txt_compress_out, stretch=1)
-        btn_browse_out = QPushButton("Choose...")
+        btn_browse_out = QPushButton("Choose…")
         btn_browse_out.clicked.connect(self._browse_compress_out)
         lay_out.addWidget(btn_browse_out)
         card_layout.addWidget(grp_out)
 
-        # Run action
-        btn_run_compress = QPushButton("Compress PDF Now")
+        btn_run_compress = QPushButton("📉 Shrink & Save PDF...")
         btn_run_compress.setProperty("class", "primaryButton")
-        btn_run_compress.setMinimumHeight(42)
-        btn_run_compress.setStyleSheet("font-size: 13px; font-weight: 700;")
+        btn_run_compress.setMinimumHeight(44)
+        btn_run_compress.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_run_compress.setStyleSheet("font-size: 14px; font-weight: 700;")
         btn_run_compress.clicked.connect(self._execute_compress_tab)
         card_layout.addWidget(btn_run_compress)
 
         layout.addWidget(card)
         layout.addStretch()
+        scroll.setWidget(inner)
+
+    def _on_compress_file_dropped(self, files: List[str]) -> None:
+        if files and Path(files[0]).is_file():
+            self.txt_compress_file.setText(files[0])
+            self.show_input_preview(files[0])
 
     def _browse_compress_file(self) -> None:
-        file_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Compress", "", "PDF Files (*.pdf)")
+        file_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Shrink", "", "PDF Files (*.pdf)")
         if file_path:
             self.txt_compress_file.setText(file_path)
+            self.show_input_preview(file_path)
 
     def _browse_compress_out(self) -> None:
         initial = self.txt_compress_out.text() or ""
@@ -1057,7 +1073,7 @@ class PDFManagerView(QWidget):
         level_map = {0: "medium", 1: "high", 2: "low"}
         profile = level_map.get(idx, "medium")
 
-        self.progress_card.start_operation(f"Compressing {Path(src).name}...")
+        self.progress_card.start_task(f"Shrinking {Path(src).name}...")
 
         def _worker_task(progress_callback=None):
             return PDFEngine.compress_pdf(
@@ -1068,26 +1084,26 @@ class PDFManagerView(QWidget):
             )
 
         def _on_success(res):
-            self.progress_card.set_success("Compression complete!")
+            self.progress_card.complete_task("PDF shrunk cleanly!")
             orig_sz = format_file_size(res.get("original_size", 0))
             comp_sz = format_file_size(res.get("compressed_size", 0))
             pct = res.get("savings_percent", 0.0)
-            msg = f"Successfully compressed PDF!\n\nOriginal: {orig_sz}\nCompressed: {comp_sz}\nSaved: {pct:.1f}%\n\nSaved to: {out}"
+            msg = f"PDF saved and shrunk!\n\nBefore: {orig_sz}\nAfter: {comp_sz}\nSaved: {pct:.1f}%\n\nSaved to: {out}"
             self.db.log_operation(
                 module="PDF Tools",
-                action="Compress PDF",
+                action="Shrink PDF",
                 input_summary=Path(src).name,
                 output_file=out,
                 initial_size=res.get("original_size"),
                 final_size=res.get("compressed_size"),
                 status="success"
             )
-            QMessageBox.information(self, "Compression Success", msg)
-            self.show_output_preview(out)
+            self.db.add_recent_file(out, file_type="pdf")
+            self._on_operation_done("PDF Shrunk", msg, out)
 
         def _on_error(err):
-            self.progress_card.set_error(str(err))
-            QMessageBox.critical(self, "Compression Failed", f"Could not compress PDF:\n{err}")
+            self.progress_card.fail_task(str(err))
+            QMessageBox.critical(self, "Could Not Shrink PDF", f"Could not shrink PDF:\n{err}")
 
         worker = TaskWorker(_worker_task)
         worker.signals.progress.connect(self.progress_card.update_progress)
@@ -1099,110 +1115,114 @@ class PDFManagerView(QWidget):
     # TAB 4: DEDICATED PDF PASSWORDS & SECURITY PERMISSIONS
     # =========================================================================
     def _build_protect_tab(self) -> None:
-        layout = QVBoxLayout(self.tab_protect)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(12)
+        outer = QVBoxLayout(self.tab_protect)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(14)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setHandleWidth(10)
+        splitter.setHandleWidth(12)
 
         # --- Left Pane: Encrypt / Protect PDF ---
         card = QFrame()
         card.setObjectName("paneProtect")
-        card.setStyleSheet("""
-            #paneProtect {
-                background-color: #181a22;
-                border: 1px solid #2b2f3c;
-                border-radius: 10px;
-            }
-            #paneProtect QLabel, #paneProtect QCheckBox {
-                border: none;
-                background: transparent;
-            }
-        """)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(16, 14, 16, 14)
+        card_layout.setContentsMargins(18, 16, 18, 16)
         card_layout.setSpacing(12)
 
-        # Header
         h_box = QHBoxLayout()
         icon_lbl = QLabel("🔒")
         icon_lbl.setStyleSheet("font-size: 22px;")
         h_box.addWidget(icon_lbl)
         h_text = QVBoxLayout()
-        t_lbl = QLabel("Protect PDF (AES-256 Encryption)")
-        t_lbl.setStyleSheet("font-size: 15px; font-weight: 700; color: #60cdff;")
-        s_lbl = QLabel("Encrypt documents with user passwords and printing/copying permissions.")
-        s_lbl.setStyleSheet("color: #94a3b8; font-size: 11.5px;")
+        t_lbl = QLabel("Lock PDF with Password")
+        t_lbl.setStyleSheet("font-size: 15px; font-weight: 700; color: #007aff;")
+        s_lbl = QLabel("Require a password before anyone can open this PDF.")
+        s_lbl.setStyleSheet("color: #6e6e73; font-size: 11.5px;")
+        s_lbl.setWordWrap(True)
         h_text.addWidget(t_lbl)
         h_text.addWidget(s_lbl)
-        h_box.addLayout(h_text)
-        h_box.addStretch()
+        h_box.addLayout(h_text, stretch=1)
         card_layout.addLayout(h_box)
 
-        # Source PDF Selection
-        grp_source = QGroupBox("Source PDF File")
+        grp_source = QGroupBox("PDF File")
         lay_source = QHBoxLayout(grp_source)
         self.txt_protect_file = QLineEdit()
-        self.txt_protect_file.setPlaceholderText("Select or drop a PDF document to encrypt...")
+        self.txt_protect_file.setPlaceholderText("Choose a PDF to lock...")
         if self._get_first_doc_path():
             self.txt_protect_file.setText(self._get_first_doc_path())
         lay_source.addWidget(self.txt_protect_file, stretch=1)
-        btn_browse_prot = QPushButton("Browse...")
+        btn_browse_prot = QPushButton("Browse…")
         btn_browse_prot.clicked.connect(self._browse_protect_file)
         lay_source.addWidget(btn_browse_prot)
         card_layout.addWidget(grp_source)
 
-        # Passwords
-        grp_pw = QGroupBox("Password Credentials")
+        grp_pw = QGroupBox("Set Password")
         lay_pw = QGridLayout(grp_pw)
         lay_pw.setSpacing(8)
-        lay_pw.addWidget(QLabel("User Open Password:"), 0, 0)
+        lay_pw.addWidget(QLabel("Password:"), 0, 0)
         self.txt_tab_user_pw = QLineEdit()
         self.txt_tab_user_pw.setEchoMode(QLineEdit.EchoMode.Password)
-        self.txt_tab_user_pw.setPlaceholderText("Required to view the document")
+        self.txt_tab_user_pw.setPlaceholderText("Type a password to open this PDF")
         lay_pw.addWidget(self.txt_tab_user_pw, 0, 1)
 
-        lay_pw.addWidget(QLabel("Owner Password:"), 1, 0)
-        self.txt_tab_owner_pw = QLineEdit()
-        self.txt_tab_owner_pw.setEchoMode(QLineEdit.EchoMode.Password)
-        self.txt_tab_owner_pw.setPlaceholderText("Optional, defaults to open pw")
-        lay_pw.addWidget(self.txt_tab_owner_pw, 1, 1)
-
-        self.chk_show_passwords = QCheckBox("Show Passwords")
+        self.chk_show_passwords = QCheckBox("Show password")
         self.chk_show_passwords.toggled.connect(self._toggle_show_passwords)
-        lay_pw.addWidget(self.chk_show_passwords, 2, 1)
+        lay_pw.addWidget(self.chk_show_passwords, 1, 1)
         card_layout.addWidget(grp_pw)
 
-        # Permissions
-        grp_perms = QGroupBox("Security Permissions")
-        lay_perms = QVBoxLayout(grp_perms)
-        self.chk_tab_allow_print = QCheckBox("Allow High-Quality Printing")
-        self.chk_tab_allow_print.setChecked(True)
-        self.chk_tab_allow_copy = QCheckBox("Allow Copying Text and Content")
-        self.chk_tab_allow_copy.setChecked(False)
-        lay_perms.addWidget(self.chk_tab_allow_print)
-        lay_perms.addWidget(self.chk_tab_allow_copy)
-        card_layout.addWidget(grp_perms)
+        self.chk_lock_adv = QCheckBox("More permission options (Optional)")
+        self.chk_lock_adv.setChecked(False)
+        card_layout.addWidget(self.chk_lock_adv)
 
-        # Output Destination
-        grp_out = QGroupBox("Output File Destination")
-        lay_out = QHBoxLayout(grp_out)
+        self.lock_adv_box = QWidget()
+        adv_l = QVBoxLayout(self.lock_adv_box)
+        adv_l.setContentsMargins(0, 0, 0, 0)
+        adv_l.setSpacing(8)
+
+        row_opw = QHBoxLayout()
+        row_opw.addWidget(QLabel("Admin Password:"))
+        self.txt_tab_owner_pw = QLineEdit()
+        self.txt_tab_owner_pw.setEchoMode(QLineEdit.EchoMode.Password)
+        self.txt_tab_owner_pw.setPlaceholderText("Optional")
+        row_opw.addWidget(self.txt_tab_owner_pw, stretch=1)
+        adv_l.addLayout(row_opw)
+
+        self.chk_tab_allow_print = QCheckBox("Allow printing")
+        self.chk_tab_allow_print.setChecked(True)
+        self.chk_tab_allow_copy = QCheckBox("Allow copying text")
+        self.chk_tab_allow_copy.setChecked(False)
+        adv_l.addWidget(self.chk_tab_allow_print)
+        adv_l.addWidget(self.chk_tab_allow_copy)
+
+        row_p_out = QHBoxLayout()
+        row_p_out.addWidget(QLabel("Save As:"))
         self.txt_protect_out = QLineEdit()
-        self.txt_protect_out.setPlaceholderText("Output PDF path (prompts if blank)...")
-        lay_out.addWidget(self.txt_protect_out, stretch=1)
-        btn_browse_out = QPushButton("Choose...")
+        self.txt_protect_out.setPlaceholderText("Ask me when saving")
+        row_p_out.addWidget(self.txt_protect_out, stretch=1)
+        btn_browse_out = QPushButton("Choose…")
         btn_browse_out.clicked.connect(self._browse_protect_out)
-        lay_out.addWidget(btn_browse_out)
-        card_layout.addWidget(grp_out)
+        row_p_out.addWidget(btn_browse_out)
+        adv_l.addLayout(row_p_out)
+
+        self.lock_adv_box.hide()
+        self.chk_lock_adv.toggled.connect(self.lock_adv_box.setVisible)
+        card_layout.addWidget(self.lock_adv_box)
 
         card_layout.addStretch()
 
-        # Run action
-        btn_run_protect = QPushButton("🔒 Apply AES-256 Protection")
+        btn_run_protect = QPushButton("🔒 Lock & Save PDF...")
         btn_run_protect.setProperty("class", "primaryButton")
-        btn_run_protect.setMinimumHeight(40)
-        btn_run_protect.setStyleSheet("font-size: 13px; font-weight: 700;")
+        btn_run_protect.setMinimumHeight(42)
+        btn_run_protect.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_run_protect.setStyleSheet("font-size: 13.5px; font-weight: 700;")
         btn_run_protect.clicked.connect(self._execute_protect_tab)
         card_layout.addWidget(btn_run_protect)
         splitter.addWidget(card)
@@ -1210,19 +1230,8 @@ class PDFManagerView(QWidget):
         # --- Right Pane: Unlock / Remove PDF Password ---
         unprot_card = QFrame()
         unprot_card.setObjectName("paneUnprotect")
-        unprot_card.setStyleSheet("""
-            #paneUnprotect {
-                background-color: #181a22;
-                border: 1px solid #2b2f3c;
-                border-radius: 10px;
-            }
-            #paneUnprotect QLabel, #paneUnprotect QCheckBox {
-                border: none;
-                background: transparent;
-            }
-        """)
         unprot_layout = QVBoxLayout(unprot_card)
-        unprot_layout.setContentsMargins(16, 14, 16, 14)
+        unprot_layout.setContentsMargins(18, 16, 18, 16)
         unprot_layout.setSpacing(12)
 
         uh_box = QHBoxLayout()
@@ -1230,72 +1239,73 @@ class PDFManagerView(QWidget):
         u_icon.setStyleSheet("font-size: 22px;")
         uh_box.addWidget(u_icon)
         uh_text = QVBoxLayout()
-        ut_lbl = QLabel("Remove PDF Password (Unlock)")
-        ut_lbl.setStyleSheet("font-size: 15px; font-weight: 700; color: #34d399;")
-        us_lbl = QLabel("Decrypt a password-protected PDF and save an unlocked copy.")
-        us_lbl.setStyleSheet("color: #94a3b8; font-size: 11.5px;")
+        ut_lbl = QLabel("Unlock PDF (Remove Password)")
+        ut_lbl.setStyleSheet("font-size: 15px; font-weight: 700; color: #059669;")
+        us_lbl = QLabel("Save an unlocked copy that opens without asking for a password.")
+        us_lbl.setStyleSheet("color: #6e6e73; font-size: 11.5px;")
+        us_lbl.setWordWrap(True)
         uh_text.addWidget(ut_lbl)
         uh_text.addWidget(us_lbl)
-        uh_box.addLayout(uh_text)
-        uh_box.addStretch()
+        uh_box.addLayout(uh_text, stretch=1)
         unprot_layout.addLayout(uh_box)
 
-        grp_u_src = QGroupBox("Protected PDF File")
+        grp_u_src = QGroupBox("Locked PDF File")
         lay_u_src = QHBoxLayout(grp_u_src)
         self.txt_unprotect_file = QLineEdit()
-        self.txt_unprotect_file.setPlaceholderText("Select encrypted PDF to unlock...")
+        self.txt_unprotect_file.setPlaceholderText("Choose a locked PDF...")
         if self._get_first_doc_path():
             self.txt_unprotect_file.setText(self._get_first_doc_path())
         lay_u_src.addWidget(self.txt_unprotect_file, stretch=1)
-        btn_u_src = QPushButton("Browse...")
+        btn_u_src = QPushButton("Browse…")
         btn_u_src.clicked.connect(self._browse_unprotect_file)
         lay_u_src.addWidget(btn_u_src)
         unprot_layout.addWidget(grp_u_src)
 
-        grp_u_pw = QGroupBox("Decryption Password")
+        grp_u_pw = QGroupBox("Current Password")
         lay_u_pw = QGridLayout(grp_u_pw)
         lay_u_pw.setSpacing(8)
-        lay_u_pw.addWidget(QLabel("Current Password:"), 0, 0)
+        lay_u_pw.addWidget(QLabel("Password:"), 0, 0)
         self.txt_unprotect_pw = QLineEdit()
         self.txt_unprotect_pw.setEchoMode(QLineEdit.EchoMode.Password)
-        self.txt_unprotect_pw.setPlaceholderText("Enter PDF password (leave blank if owner-only lock)")
+        self.txt_unprotect_pw.setPlaceholderText("Enter password (or leave blank if restriction-only)")
         lay_u_pw.addWidget(self.txt_unprotect_pw, 0, 1)
 
-        self.chk_show_unprotect_pw = QCheckBox("Show Password")
+        self.chk_show_unprotect_pw = QCheckBox("Show password")
         self.chk_show_unprotect_pw.toggled.connect(
             lambda show: self.txt_unprotect_pw.setEchoMode(QLineEdit.EchoMode.Normal if show else QLineEdit.EchoMode.Password)
         )
         lay_u_pw.addWidget(self.chk_show_unprotect_pw, 1, 1)
         unprot_layout.addWidget(grp_u_pw)
 
-        grp_u_out = QGroupBox("Unlocked Output Destination")
-        lay_u_out = QHBoxLayout(grp_u_out)
+        self.chk_unlock_adv = QCheckBox("Custom save location (Optional)")
+        self.chk_unlock_adv.setChecked(False)
+        unprot_layout.addWidget(self.chk_unlock_adv)
+
         self.txt_unprotect_out = QLineEdit()
-        self.txt_unprotect_out.setPlaceholderText("Output unlocked PDF path (prompts if blank)...")
-        lay_u_out.addWidget(self.txt_unprotect_out, stretch=1)
-        btn_u_out = QPushButton("Choose...")
-        btn_u_out.clicked.connect(self._browse_unprotect_out)
-        lay_u_out.addWidget(btn_u_out)
-        unprot_layout.addWidget(grp_u_out)
+        self.txt_unprotect_out.setPlaceholderText("Ask me when saving")
+        self.txt_unprotect_out.hide()
+        self.chk_unlock_adv.toggled.connect(self.txt_unprotect_out.setVisible)
+        unprot_layout.addWidget(self.txt_unprotect_out)
 
         unprot_layout.addStretch()
 
-        btn_run_unprotect = QPushButton("🔓 Remove Password && Unlock PDF")
-        btn_run_unprotect.setMinimumHeight(40)
-        btn_run_unprotect.setStyleSheet(
-            "background-color: #059669; color: #ffffff; border: none; border-radius: 7px; font-size: 13px; font-weight: 700;"
-        )
+        btn_run_unprotect = QPushButton("🔓 Unlock & Save PDF...")
+        btn_run_unprotect.setProperty("class", "successButton")
+        btn_run_unprotect.setMinimumHeight(42)
         btn_run_unprotect.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_run_unprotect.setStyleSheet("font-size: 13.5px; font-weight: 700;")
         btn_run_unprotect.clicked.connect(self._execute_unprotect_tab)
         unprot_layout.addWidget(btn_run_unprotect)
         splitter.addWidget(unprot_card)
 
         layout.addWidget(splitter, stretch=1)
+        scroll.setWidget(inner)
 
     def _browse_protect_file(self) -> None:
-        file_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Protect", "", "PDF Files (*.pdf)")
+        file_path, _ = QFileDialog.getOpenFileName(self, "Select PDF to Lock", "", "PDF Files (*.pdf)")
         if file_path:
             self.txt_protect_file.setText(file_path)
+            self.show_input_preview(file_path)
 
     def _browse_protect_out(self) -> None:
         initial = self.txt_protect_out.text() or ""
@@ -1332,7 +1342,7 @@ class PDFManagerView(QWidget):
         allow_print = self.chk_tab_allow_print.isChecked()
         allow_copy = self.chk_tab_allow_copy.isChecked()
 
-        self.progress_card.start_operation(f"Encrypting {Path(src).name}...")
+        self.progress_card.start_task(f"Locking {Path(src).name}...")
 
         def _worker_task(progress_callback=None):
             return PDFEngine.protect_pdf(
@@ -1346,24 +1356,25 @@ class PDFManagerView(QWidget):
             )
 
         def _on_success(res):
-            self.progress_card.set_success("Password encryption applied!")
+            self.progress_card.complete_task("PDF locked cleanly!")
             self.db.log_operation(
                 module="PDF Tools",
-                action="Protect PDF",
+                action="Lock PDF",
                 input_summary=Path(src).name,
                 output_file=out,
                 status="success"
             )
+            self.db.add_recent_file(out, file_type="pdf")
+            self.show_output_preview(out, password=user_pw)
             QMessageBox.information(
                 self,
-                "Protection Applied",
-                f"Document successfully encrypted with AES-256!\n\nSaved to: {out}"
+                "PDF Locked",
+                f"Your PDF is now password-protected.\n\nSaved to: {out}"
             )
-            self.show_output_preview(out, password=user_pw)
 
         def _on_error(err):
-            self.progress_card.set_error(str(err))
-            QMessageBox.critical(self, "Protection Failed", f"Could not protect PDF:\n{err}")
+            self.progress_card.fail_task(str(err))
+            QMessageBox.critical(self, "Could Not Lock PDF", f"Could not lock PDF:\n{err}")
 
         worker = TaskWorker(_worker_task)
         worker.signals.progress.connect(self.progress_card.update_progress)
@@ -1512,10 +1523,18 @@ class PDFManagerView(QWidget):
 
         if new_docs:
             first_path = new_docs[0]["file_path"]
+            if hasattr(self, "txt_split_file") and not self.txt_split_file.text():
+                self.txt_split_file.setText(first_path)
             if hasattr(self, "txt_compress_file") and not self.txt_compress_file.text():
                 self.txt_compress_file.setText(first_path)
             if hasattr(self, "txt_protect_file") and not self.txt_protect_file.text():
                 self.txt_protect_file.setText(first_path)
+            if hasattr(self, "txt_unprotect_file") and not self.txt_unprotect_file.text():
+                self.txt_unprotect_file.setText(first_path)
+            if hasattr(self, "txt_tab_sign_in") and not self.txt_tab_sign_in.text():
+                self.txt_tab_sign_in.setText(first_path)
+            if hasattr(self, "txt_tab_verify_file") and not self.txt_tab_verify_file.text():
+                self.txt_tab_verify_file.setText(first_path)
 
         self.editor_total_pages = len(self.pages_data)
         self.editor_current_page = 0
@@ -1553,12 +1572,14 @@ class PDFManagerView(QWidget):
         self._update_undo_buttons()
 
         for w in self.thumbnail_widgets:
-            w.setParent(None)
+            self.thumbnail_grid.removeWidget(w)
+            w.hide()
             w.deleteLater()
         self.thumbnail_widgets.clear()
 
         for w in self.remover_widgets:
-            w.setParent(None)
+            self.remover_grid.removeWidget(w)
+            w.hide()
             w.deleteLater()
         self.remover_widgets.clear()
 
@@ -1595,10 +1616,9 @@ class PDFManagerView(QWidget):
 
         for doc in self.loaded_documents:
             chip = QFrame()
+            chip.setProperty("docChip", "true")
             color = doc["color"]
-            chip.setStyleSheet(
-                f"background-color: #17181d; border: 1px solid {color}; border-radius: 4px; padding: 2px 6px;"
-            )
+            chip.setStyleSheet(f"border: 1px solid {color}; border-radius: 6px; padding: 2px 6px;")
             c_lay = QHBoxLayout(chip)
             c_lay.setContentsMargins(4, 2, 4, 2)
             c_lay.setSpacing(6)
@@ -1635,7 +1655,8 @@ class PDFManagerView(QWidget):
         prev_selections = [w.is_selected() for w in self.thumbnail_widgets]
 
         for w in self.thumbnail_widgets:
-            w.setParent(None)
+            self.thumbnail_grid.removeWidget(w)
+            w.hide()
             w.deleteLater()
         self.thumbnail_widgets.clear()
 
@@ -1664,10 +1685,11 @@ class PDFManagerView(QWidget):
                 card_width=self.thumbnail_card_w,
                 card_height=self.thumbnail_card_h,
                 doc_label=doc_label,
-                doc_color=item.get("doc_color", "#60a5fa")
+                doc_color=item.get("doc_color", "#60a5fa"),
+                rotation=item.get("rotation", 0),
             )
             card.selection_changed.connect(self._on_card_selection_changed)
-            card.inspect_requested.connect(self._open_large_preview)
+            card.inspect_requested.connect(lambda idx: QTimer.singleShot(0, lambda i=idx: self._open_large_preview(i)))
             card.rotate_requested.connect(self._on_card_rotate)
             card.delete_requested.connect(self._on_card_delete)
             card.move_left_requested.connect(self._on_card_move_left)
@@ -1733,7 +1755,8 @@ class PDFManagerView(QWidget):
         """Redraw large, high-visibility page cards in the segregated Page Remover tab."""
         prev_sel = [w.is_selected() for w in self.remover_widgets]
         for w in self.remover_widgets:
-            w.setParent(None)
+            self.remover_grid.removeWidget(w)
+            w.hide()
             w.deleteLater()
         self.remover_widgets.clear()
 
@@ -1763,8 +1786,9 @@ class PDFManagerView(QWidget):
                 card_height=card_h,
                 doc_label=doc_label,
                 doc_color=item.get("doc_color", "#60a5fa"),
+                rotation=item.get("rotation", 0),
             )
-            card.inspect_requested.connect(self._open_large_preview)
+            card.inspect_requested.connect(lambda idx: QTimer.singleShot(0, lambda i=idx: self._open_large_preview(i)))
             card.rotate_requested.connect(self._on_card_rotate)
             card.delete_requested.connect(self._on_card_delete)
             card.move_left_requested.connect(self._on_card_move_left)
@@ -1829,41 +1853,56 @@ class PDFManagerView(QWidget):
         self._refresh_editor_canvas()
 
     def _rotate_selected_pages(self) -> None:
-        """Rotate checked pages 90 degrees."""
-        for i, w in enumerate(self.thumbnail_widgets):
-            if w.is_selected() and i < len(self.pages_data):
-                self._on_card_rotate(i)
+        """Rotate all checked pages 90 degrees clockwise in a single undoable batch."""
+        selected = [i for i, w in enumerate(self.thumbnail_widgets) if w.is_selected() and i < len(self.pages_data)]
+        if not selected:
+            QMessageBox.information(self, "No Pages Selected", "Please select at least one page to rotate.")
+            return
+        self._push_undo_state()
+        for i in selected:
+            new_rot = (self.pages_data[i].get("rotation", 0) + 90) % 360
+            self.pages_data[i]["rotation"] = new_rot
+            if i < len(self.thumbnail_widgets):
+                self.thumbnail_widgets[i].set_pixmap(self.pages_data[i]["pixmap_bytes"], rotation=new_rot)
+            if i < len(self.remover_widgets):
+                self.remover_widgets[i].set_pixmap(self.pages_data[i]["pixmap_bytes"], rotation=new_rot)
+        self._refresh_editor_canvas()
 
     def _on_card_rotate(self, index: int) -> None:
         if 0 <= index < len(self.pages_data):
             self._push_undo_state()
-            self.pages_data[index]["rotation"] = (self.pages_data[index].get("rotation", 0) + 90) % 360
-            self._refresh_thumbnail_grid()
-            self._refresh_remover_grid()
+            new_rot = (self.pages_data[index].get("rotation", 0) + 90) % 360
+            self.pages_data[index]["rotation"] = new_rot
+            if index < len(self.thumbnail_widgets):
+                self.thumbnail_widgets[index].set_pixmap(self.pages_data[index]["pixmap_bytes"], rotation=new_rot)
+            if index < len(self.remover_widgets):
+                self.remover_widgets[index].set_pixmap(self.pages_data[index]["pixmap_bytes"], rotation=new_rot)
+            self._refresh_editor_canvas()
 
     def _on_card_delete(self, index: int) -> None:
         """Remove single page from workspace (undoable)."""
         if 0 <= index < len(self.pages_data):
             self._push_undo_state()
             del self.pages_data[index]
-            self._refresh_thumbnail_grid()
-            self._refresh_remover_grid()
-            self._update_export_summary()
-            self._refresh_editor_canvas()
+            self._sync_all_page_views()
 
     def _on_card_move_left(self, index: int) -> None:
         if index > 0:
             self._push_undo_state()
             self.pages_data[index - 1], self.pages_data[index] = self.pages_data[index], self.pages_data[index - 1]
-            self._refresh_thumbnail_grid()
-            self._refresh_remover_grid()
+            self._sync_all_page_views()
 
     def _on_card_move_right(self, index: int) -> None:
         if index < len(self.pages_data) - 1:
             self._push_undo_state()
             self.pages_data[index + 1], self.pages_data[index] = self.pages_data[index], self.pages_data[index + 1]
-            self._refresh_thumbnail_grid()
-            self._refresh_remover_grid()
+            self._sync_all_page_views()
+
+    def _sync_all_page_views(self) -> None:
+        self._refresh_thumbnail_grid()
+        self._refresh_remover_grid()
+        self._update_export_summary()
+        self._refresh_editor_canvas()
 
     def _update_export_summary(self) -> None:
         """Update live counts on right-hand Ready panel."""
@@ -1953,31 +1992,39 @@ class PDFManagerView(QWidget):
         if not out_path:
             return
 
-        # Profile string extraction (low, medium, high)
-        comp_profile = self.combo_compress_profile.currentText().split()[0].lower()
+        # Profile string mapping: Balanced -> medium, Smallest -> high, Best -> low
+        prof_map = {0: "medium", 1: "high", 2: "low"}
+        comp_profile = prof_map.get(self.combo_compress_profile.currentIndex(), "medium")
         user_pwd = self.txt_protect_pwd.text().strip() if self.chk_protect.isChecked() else None
         wm_text = self.txt_watermark.text().strip() if self.chk_watermark.isChecked() else None
 
-        sign_cert = self.txt_sign_cert.text().strip() if self.chk_sign.isChecked() else None
-        sign_pwd = self.txt_sign_pwd.text() if self.chk_sign.isChecked() else None
-        sign_reason = self.txt_sign_reason.text().strip() if self.chk_sign.isChecked() else None
-        sign_loc = self.txt_sign_loc.text().strip() if self.chk_sign.isChecked() else None
-        sign_vis = self.chk_sign_visible.isChecked() if self.chk_sign.isChecked() else False
-
-        if self.chk_sign.isChecked() and not sign_cert:
-            QMessageBox.warning(
-                self, "Missing Certificate",
-                "Please provide a valid signing certificate (.p12/.pfx) or uncheck 'Digitally Sign Output Document'."
-            )
-            return
-
-        if self.chk_sign.isChecked() and self.chk_protect.isChecked():
-            QMessageBox.warning(
-                self, "Conflicting Security Options",
-                "Cannot apply digital signature and AES-256 password encryption simultaneously.\n"
-                "Digital signatures require unencrypted content to maintain cryptographic integrity."
-            )
-            return
+        if self.chk_sign.isChecked():
+            if self.chk_protect.isChecked():
+                QMessageBox.warning(
+                    self, "Choose One Security Option",
+                    "You can't add a password lock and a digital signature at the same time.\n"
+                    "Please uncheck either Password Lock or Sign & Verify."
+                )
+                return
+            if hasattr(self, "chk_studio_custom_cert") and self.chk_studio_custom_cert.isChecked():
+                sign_cert = self.txt_sign_cert.text().strip()
+                sign_pwd = self.txt_sign_pwd.text()
+                sign_reason = self.txt_sign_reason.text().strip() or "Verified & Approved"
+                sign_loc = self.txt_sign_loc.text().strip()
+                if not sign_cert or not Path(sign_cert).is_file():
+                    QMessageBox.warning(
+                        self, "Certificate Missing",
+                        "Please select a valid .p12/.pfx file or uncheck 'Use custom certificate'."
+                    )
+                    return
+            else:
+                sign_cert, sign_pwd = PDFEngine.ensure_default_signing_cert()
+                sign_reason = "Verified & Approved"
+                sign_loc = ""
+            sign_vis = self.chk_sign_visible.isChecked()
+        else:
+            sign_cert = sign_pwd = sign_reason = sign_loc = None
+            sign_vis = False
 
         self.progress_card.start_task("Assembling and Readying Final PDF...")
 
@@ -2009,42 +2056,58 @@ class PDFManagerView(QWidget):
 
         self.db.add_recent_file(out_file, file_type="pdf")
         is_signed = result.get("signed", False)
-        self.db.add_history(
-            operation="Ready PDF Export",
-            source_file=Path(self.loaded_documents[0]["file_path"]).name if self.loaded_documents else "Multi-PDF",
+        self.db.log_operation(
+            module="PDF Tools",
+            action="Save & Export PDF",
+            input_summary=Path(self.loaded_documents[0]["file_path"]).name if self.loaded_documents else "Multi-PDF",
             output_file=out_file,
-            details=f"Exported {pages_count} pages (Size: {size_str}, Compressed: {result['compressed']}, Protected: {result['protected']}, Signed: {is_signed})"
+            final_size=result.get("file_size"),
+            status="success",
         )
 
-        signed_note = "\n🔏 Cryptographically digitally signed (PAdES)." if is_signed else ""
-        msg = f"Ready PDF successfully exported!{signed_note}\n\nPages: {pages_count}\nOutput Size: {size_str}\nPath: {out_file}"
-        self._on_operation_done("PDF Ready", msg, out_file)
+        signed_note = "\n🔏 Signed & verified." if is_signed else ""
+        msg = f"Your PDF has been saved!{signed_note}\n\nPages: {pages_count}\nSize: {size_str}\nSaved to: {out_file}"
+        self._on_operation_done("PDF Saved", msg, out_file)
+
+    def _resolve_split_source(self, out_dir: str) -> Optional[str]:
+        """Use either the standalone Split PDF file picker or the current workspace pages."""
+        direct = self.txt_split_file.text().strip() if hasattr(self, "txt_split_file") else ""
+        if not self.pages_data and direct and Path(direct).is_file():
+            return direct
+        if self.pages_data:
+            temp_doc = os.path.join(out_dir, "_temp_workspace.pdf")
+            PDFEngine.assemble_pdf(self.pages_data, temp_doc)
+            return temp_doc
+        if direct and Path(direct).is_file():
+            return direct
+        return None
 
     def _quick_split_ranges(self) -> None:
-        """Split workspace by ranges."""
-        if not self.pages_data:
-            QMessageBox.warning(self, "No Document", "Please add a PDF document first.")
+        """Split selected PDF or workspace by page ranges."""
+        if not self.pages_data and not (hasattr(self, "txt_split_file") and Path(self.txt_split_file.text().strip()).is_file()):
+            QMessageBox.warning(self, "No PDF Selected", "Please drop or choose a PDF file first.")
             return
 
-        ranges_str, ok = self.txt_ranges.text().strip(), True
+        ranges_str = self.txt_ranges.text().strip()
         if not ranges_str:
+            QMessageBox.warning(self, "Missing Pages", "Please type page numbers like '1-3, 5'.")
             return
 
-        out_dir = QFileDialog.getExistingDirectory(self, "Select Output Directory for Split Files")
+        out_dir = QFileDialog.getExistingDirectory(self, "Choose Folder for Split PDFs")
         if not out_dir:
             return
 
-        # Assemble temporary current workspace PDF then split
-        temp_doc = os.path.join(out_dir, "_temp_workspace.pdf")
-        PDFEngine.assemble_pdf(self.pages_data, temp_doc)
+        src_doc = self._resolve_split_source(out_dir)
+        if not src_doc:
+            return
 
-        self.progress_card.start_task("Splitting Workspace PDF by Ranges...")
-        worker = TaskWorker(PDFEngine.split_pdf_by_ranges, temp_doc, ranges_str, out_dir)
+        self.progress_card.start_task("Splitting PDF by Page Numbers...")
+        worker = TaskWorker(PDFEngine.split_pdf_by_ranges, src_doc, ranges_str, out_dir)
         worker.signals.progress.connect(self.progress_card.update_progress)
         worker.signals.finished.connect(
             lambda files: self._on_operation_done(
                 "Split Complete",
-                f"Created {len(files)} split files in {out_dir}.",
+                f"Saved {len(files)} PDF file(s) to:\n{out_dir}",
                 files[0] if files else None,
             )
         )
@@ -2052,25 +2115,26 @@ class PDFManagerView(QWidget):
         self.thread_pool.start(worker)
 
     def _quick_split_chunks(self) -> None:
-        if not self.pages_data:
-            QMessageBox.warning(self, "No Document", "Please add a PDF document first.")
+        if not self.pages_data and not (hasattr(self, "txt_split_file") and Path(self.txt_split_file.text().strip()).is_file()):
+            QMessageBox.warning(self, "No PDF Selected", "Please drop or choose a PDF file first.")
             return
 
-        out_dir = QFileDialog.getExistingDirectory(self, "Select Output Directory for Split Files")
+        out_dir = QFileDialog.getExistingDirectory(self, "Choose Folder for Split PDFs")
         if not out_dir:
             return
 
-        chunk_size = self.spin_chunk_size.value()
-        temp_doc = os.path.join(out_dir, "_temp_workspace.pdf")
-        PDFEngine.assemble_pdf(self.pages_data, temp_doc)
+        src_doc = self._resolve_split_source(out_dir)
+        if not src_doc:
+            return
 
-        self.progress_card.start_task("Splitting Every N Pages...")
-        worker = TaskWorker(PDFEngine.split_pdf_by_chunks, temp_doc, chunk_size, out_dir)
+        chunk_size = self.spin_chunk_size.value()
+        self.progress_card.start_task("Splitting PDF Equally...")
+        worker = TaskWorker(PDFEngine.split_pdf_by_chunks, src_doc, chunk_size, out_dir)
         worker.signals.progress.connect(self.progress_card.update_progress)
         worker.signals.finished.connect(
             lambda files: self._on_operation_done(
                 "Split Complete",
-                f"Generated {len(files)} files.",
+                f"Created {len(files)} PDF file(s) in:\n{out_dir}",
                 files[0] if files else None,
             )
         )
@@ -2275,199 +2339,159 @@ class PDFManagerView(QWidget):
     # TAB 4: DIGITAL SIGNING & VERIFICATION SUITE
     # =========================================================================
     def _build_signing_tab(self) -> None:
-        layout = QVBoxLayout(self.tab_sign)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(12)
+        """Simple scroll-safe 2-panel layout: Sign (top) + Verify (bottom)."""
+        outer = QVBoxLayout(self.tab_sign)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
 
-        # Header card
-        header_card = QFrame()
-        header_card.setObjectName("signHeaderCard")
-        header_card.setStyleSheet("""
-            #signHeaderCard {
-                background-color: #181a22;
-                border: 1px solid #2b2f3c;
-                border-radius: 10px;
-            }
-            #signHeaderCard QLabel {
-                border: none;
-                background: transparent;
-            }
-        """)
-        h_lay = QHBoxLayout(header_card)
-        h_lay.setContentsMargins(16, 14, 16, 14)
-        h_text = QVBoxLayout()
-        h_text.setSpacing(4)
-        lbl_t = QLabel("🔏 Cryptographic PDF Digital Signatures & Validation")
-        lbl_t.setStyleSheet("font-size: 15px; font-weight: bold; color: #60cdff;")
-        lbl_d = QLabel("Verify PAdES / PKCS#7 signatures, detect document modifications, and sign files with X.509 certificates.")
-        lbl_d.setStyleSheet("color: #9ca3af; font-size: 12px;")
-        h_text.addWidget(lbl_t)
-        h_text.addWidget(lbl_d)
-        h_lay.addLayout(h_text, stretch=1)
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(18)
 
-        btn_open_full_suite = QPushButton("🚀 Open Full Signature Center...")
-        btn_open_full_suite.setProperty("variant", "accent")
-        btn_open_full_suite.setStyleSheet(
-            "background-color: #0078d4; color: #ffffff; border: none; font-weight: 600; padding: 8px 16px; border-radius: 7px;"
+        # ── SECTION 1: SIGN ──────────────────────────────────────────────────
+        sign_card = QFrame()
+        sign_card.setObjectName("paneSign")
+        sign_layout = QVBoxLayout(sign_card)
+        sign_layout.setContentsMargins(22, 18, 22, 18)
+        sign_layout.setSpacing(12)
+
+        lbl_sign_title = QLabel("✍️  Sign & Export a Verified PDF")
+        lbl_sign_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        sign_layout.addWidget(lbl_sign_title)
+
+        lbl_sign_hint = QLabel("Drop any PDF below and save a signed, verified copy right away — no setup or certificate needed.")
+        lbl_sign_hint.setStyleSheet("color: #6e6e73; font-size: 12px;")
+        lbl_sign_hint.setWordWrap(True)
+        sign_layout.addWidget(lbl_sign_hint)
+
+        self.sign_drop_zone = DropZone(
+            title="Drop PDF here to Sign & Export Verified PDF",
+            subtitle="Signs automatically as soon as you drop a PDF — or browse below",
+            file_filter="PDF Documents (*.pdf)",
+            multi_select=False,
         )
-        btn_open_full_suite.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_open_full_suite.clicked.connect(self._open_digital_signature_suite)
-        h_lay.addWidget(btn_open_full_suite)
-        layout.addWidget(header_card)
+        self.sign_drop_zone.files_dropped.connect(self._on_sign_file_dropped)
+        sign_layout.addWidget(self.sign_drop_zone)
 
-        # Splitter for Verifier (Left) and Signer (Right)
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setHandleWidth(10)
-
-        # --- Left: Quick Signature Verifier ---
-        pane_verify = QFrame()
-        pane_verify.setObjectName("paneVerify")
-        pane_verify.setStyleSheet("""
-            #paneVerify {
-                background-color: #181a22;
-                border: 1px solid #2b2f3c;
-                border-radius: 10px;
-            }
-            #paneVerify QLabel {
-                border: none;
-                background: transparent;
-            }
-        """)
-        v_lay = QVBoxLayout(pane_verify)
-        v_lay.setContentsMargins(16, 14, 16, 14)
-        v_lay.setSpacing(10)
-
-        lbl_v_title = QLabel("🔍 Signature Inspector & Tamper Check")
-        lbl_v_title.setStyleSheet("font-weight: 700; color: #ffffff; font-size: 13.5px;")
-        v_lay.addWidget(lbl_v_title)
-
-        lbl_v_hint = QLabel("Uses the public key embedded in the signing certificate — no private key or certificate upload needed.")
-        lbl_v_hint.setWordWrap(True)
-        lbl_v_hint.setStyleSheet("color: #94a3b8; font-size: 11px;")
-        v_lay.addWidget(lbl_v_hint)
-
-        self.lbl_tab_net_status = QLabel("● Checking network status...")
-        self.lbl_tab_net_status.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 600;")
-        v_lay.addWidget(self.lbl_tab_net_status)
-        self._update_tab_network_status()
-
-        row_v_file = QHBoxLayout()
-        self.txt_tab_verify_file = QLineEdit()
-        self.txt_tab_verify_file.setPlaceholderText("Select PDF to inspect...")
+        row_sign_file = QHBoxLayout()
+        self.txt_tab_sign_in = QLineEdit()
+        self.txt_tab_sign_in.setPlaceholderText("Choose a PDF to sign...")
         if self._get_first_doc_path():
-            self.txt_tab_verify_file.setText(self._get_first_doc_path())
-        row_v_file.addWidget(self.txt_tab_verify_file, stretch=1)
-        btn_browse_v = QPushButton("Browse...")
-        btn_browse_v.clicked.connect(self._browse_tab_verify_file)
-        row_v_file.addWidget(btn_browse_v)
-        btn_do_verify = QPushButton("Verify")
-        btn_do_verify.setStyleSheet("background-color: #0284c7; color: white; border: none; border-radius: 7px; font-weight: 600; padding: 7px 14px;")
-        btn_do_verify.clicked.connect(self._execute_tab_verify)
-        row_v_file.addWidget(btn_do_verify)
-        v_lay.addLayout(row_v_file)
+            self.txt_tab_sign_in.setText(self._get_first_doc_path())
+        row_sign_file.addWidget(self.txt_tab_sign_in, stretch=1)
+        btn_sign_browse = QPushButton("Browse…")
+        btn_sign_browse.clicked.connect(self._browse_tab_sign_in)
+        row_sign_file.addWidget(btn_sign_browse)
+        sign_layout.addLayout(row_sign_file)
 
-        self.lbl_tab_verify_banner = QLabel("No document verified yet.")
-        self.lbl_tab_verify_banner.setStyleSheet("background-color: #202430; border: 1px solid #334155; border-radius: 8px; padding: 10px; color: #cbd5e1; font-weight: 500;")
+        self.chk_tab_sign_vis = QCheckBox("Show a visible 'Digitally Signed & Verified' badge on the first page")
+        self.chk_tab_sign_vis.setChecked(True)
+        sign_layout.addWidget(self.chk_tab_sign_vis)
+
+        self.chk_use_custom_cert = QCheckBox("Use my own certificate file (.p12 / .pfx) — optional")
+        self.chk_use_custom_cert.setChecked(False)
+        sign_layout.addWidget(self.chk_use_custom_cert)
+
+        self.sign_advanced_box = QWidget()
+        adv_lay = QVBoxLayout(self.sign_advanced_box)
+        adv_lay.setContentsMargins(0, 4, 0, 0)
+        adv_lay.setSpacing(8)
+
+        row_cert = QHBoxLayout()
+        row_cert.addWidget(QLabel("Certificate:"))
+        self.txt_tab_sign_cert = QLineEdit()
+        self.txt_tab_sign_cert.setPlaceholderText("Path to .p12 / .pfx file…")
+        row_cert.addWidget(self.txt_tab_sign_cert, stretch=1)
+        btn_cert = QPushButton("Browse…")
+        btn_cert.clicked.connect(self._browse_tab_sign_cert)
+        row_cert.addWidget(btn_cert)
+        adv_lay.addLayout(row_cert)
+
+        row_pwd = QHBoxLayout()
+        row_pwd.addWidget(QLabel("Password:"))
+        self.txt_tab_sign_pwd = QLineEdit()
+        self.txt_tab_sign_pwd.setEchoMode(QLineEdit.EchoMode.Password)
+        self.txt_tab_sign_pwd.setPlaceholderText("Certificate password")
+        row_pwd.addWidget(self.txt_tab_sign_pwd, stretch=1)
+        adv_lay.addLayout(row_pwd)
+
+        self.txt_tab_sign_reason = QLineEdit("Verified & Approved")
+        self.txt_tab_sign_reason.hide()
+        self.txt_tab_sign_loc = QLineEdit()
+        self.txt_tab_sign_loc.hide()
+
+        self.sign_advanced_box.hide()
+        self.chk_use_custom_cert.toggled.connect(self.sign_advanced_box.setVisible)
+        sign_layout.addWidget(self.sign_advanced_box)
+
+        btn_sign = QPushButton("✍️  Sign & Save as Verified PDF")
+        btn_sign.setProperty("class", "successButton")
+        btn_sign.setMinimumHeight(44)
+        btn_sign.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_sign.setStyleSheet("font-size: 14px; font-weight: 700;")
+        btn_sign.clicked.connect(self._execute_tab_sign)
+        sign_layout.addWidget(btn_sign)
+
+        layout.addWidget(sign_card)
+
+        # ── SECTION 2: VERIFY ────────────────────────────────────────────────
+        verify_card = QFrame()
+        verify_card.setObjectName("paneVerify")
+        verify_layout = QVBoxLayout(verify_card)
+        verify_layout.setContentsMargins(22, 18, 22, 18)
+        verify_layout.setSpacing(12)
+
+        v_title_row = QHBoxLayout()
+        lbl_verify_title = QLabel("🔍  Check if a PDF is Signed & Untouched")
+        lbl_verify_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        v_title_row.addWidget(lbl_verify_title, stretch=1)
+
+        self.lbl_tab_net_status = QLabel("● Checking…")
+        self.lbl_tab_net_status.setStyleSheet("color: #6e6e73; font-size: 11px; font-weight: 600;")
+        v_title_row.addWidget(self.lbl_tab_net_status)
+        self._update_tab_network_status()
+        verify_layout.addLayout(v_title_row)
+
+        row_v = QHBoxLayout()
+        self.txt_tab_verify_file = QLineEdit()
+        self.txt_tab_verify_file.setPlaceholderText("Choose a PDF to check…")
+        row_v.addWidget(self.txt_tab_verify_file, stretch=1)
+        btn_browse_v = QPushButton("Browse…")
+        btn_browse_v.clicked.connect(self._browse_tab_verify_file)
+        row_v.addWidget(btn_browse_v)
+        btn_verify = QPushButton("🔍  Check Now")
+        btn_verify.setProperty("class", "primaryButton")
+        btn_verify.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_verify.clicked.connect(self._execute_tab_verify)
+        row_v.addWidget(btn_verify)
+        verify_layout.addLayout(row_v)
+
+        self.lbl_tab_verify_banner = QLabel("No PDF checked yet.")
         self.lbl_tab_verify_banner.setWordWrap(True)
-        v_lay.addWidget(self.lbl_tab_verify_banner)
+        self.lbl_tab_verify_banner.setStyleSheet(
+            "background-color: rgba(128, 128, 128, 0.10); border: 1px solid rgba(128, 128, 128, 0.28); "
+            "border-radius: 8px; padding: 10px; font-weight: 600;"
+        )
+        verify_layout.addWidget(self.lbl_tab_verify_banner)
 
         self.table_tab_signatures = QTableWidget(0, 3)
-        self.table_tab_signatures.setHorizontalHeaderLabels(["Field", "Signer Common Name", "Status"])
+        self.table_tab_signatures.setHorizontalHeaderLabels(["Field", "Signed By", "Status"])
         self.table_tab_signatures.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.table_tab_signatures.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table_tab_signatures.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.table_tab_signatures.verticalHeader().setVisible(False)
-        v_lay.addWidget(self.table_tab_signatures, stretch=1)
-        splitter.addWidget(pane_verify)
+        self.table_tab_signatures.setMinimumHeight(110)
+        self.table_tab_signatures.setMaximumHeight(160)
+        verify_layout.addWidget(self.table_tab_signatures)
 
-        # --- Right: Quick Signer ---
-        pane_sign = QFrame()
-        pane_sign.setObjectName("paneSign")
-        pane_sign.setStyleSheet("""
-            #paneSign {
-                background-color: #181a22;
-                border: 1px solid #2b2f3c;
-                border-radius: 10px;
-            }
-            #paneSign QLabel, #paneSign QCheckBox {
-                border: none;
-                background: transparent;
-            }
-        """)
-        s_lay = QVBoxLayout(pane_sign)
-        s_lay.setContentsMargins(16, 14, 16, 14)
-        s_lay.setSpacing(10)
+        layout.addWidget(verify_card)
+        layout.addStretch()
+        scroll.setWidget(inner)
 
-        lbl_s_title = QLabel("✍️ Direct Digital Signer")
-        lbl_s_title.setStyleSheet("font-weight: 700; color: #ffffff; font-size: 13.5px;")
-        s_lay.addWidget(lbl_s_title)
-
-        row_s_in = QHBoxLayout()
-        row_s_in.addWidget(QLabel("PDF File:"))
-        self.txt_tab_sign_in = QLineEdit()
-        self.txt_tab_sign_in.setPlaceholderText("PDF to sign...")
-        if self._get_first_doc_path():
-            self.txt_tab_sign_in.setText(self._get_first_doc_path())
-        row_s_in.addWidget(self.txt_tab_sign_in, stretch=1)
-        btn_s_in = QPushButton("Browse...")
-        btn_s_in.clicked.connect(self._browse_tab_sign_in)
-        row_s_in.addWidget(btn_s_in)
-        s_lay.addLayout(row_s_in)
-
-        row_s_cert = QHBoxLayout()
-        row_s_cert.addWidget(QLabel("Certificate:"))
-        self.txt_tab_sign_cert = QLineEdit()
-        self.txt_tab_sign_cert.setPlaceholderText("Path to .p12/.pfx...")
-        saved_c = self.db.get_setting("last_signing_cert", "")
-        if saved_c and Path(saved_c).is_file():
-            self.txt_tab_sign_cert.setText(saved_c)
-        row_s_cert.addWidget(self.txt_tab_sign_cert, stretch=1)
-        btn_s_c = QPushButton("Browse...")
-        btn_s_c.clicked.connect(self._browse_tab_sign_cert)
-        row_s_cert.addWidget(btn_s_c)
-        s_lay.addLayout(row_s_cert)
-
-        row_s_pwd = QHBoxLayout()
-        row_s_pwd.addWidget(QLabel("Password:"))
-        self.txt_tab_sign_pwd = QLineEdit()
-        self.txt_tab_sign_pwd.setEchoMode(QLineEdit.EchoMode.Password)
-        self.txt_tab_sign_pwd.setPlaceholderText("Certificate password")
-        row_s_pwd.addWidget(self.txt_tab_sign_pwd, stretch=1)
-        s_lay.addLayout(row_s_pwd)
-
-        row_s_meta = QHBoxLayout()
-        row_s_meta.addWidget(QLabel("Reason:"))
-        self.txt_tab_sign_reason = QLineEdit("Approved")
-        row_s_meta.addWidget(self.txt_tab_sign_reason, stretch=1)
-        row_s_meta.addWidget(QLabel("Location:"))
-        self.txt_tab_sign_loc = QLineEdit()
-        self.txt_tab_sign_loc.setPlaceholderText("City, Country")
-        row_s_meta.addWidget(self.txt_tab_sign_loc, stretch=1)
-        s_lay.addLayout(row_s_meta)
-
-        self.chk_tab_sign_vis = QCheckBox("Place Visual Signature Stamp on Page")
-        self.chk_tab_sign_vis.setChecked(True)
-        s_lay.addWidget(self.chk_tab_sign_vis)
-
-        row_s_actions = QHBoxLayout()
-        btn_create_cert = QPushButton("🔑 Create New Certificate...")
-        btn_create_cert.setStyleSheet("color: #34d399; font-size: 11px; background: transparent; border: none;")
-        btn_create_cert.clicked.connect(self._open_create_cert_dialog)
-        row_s_actions.addWidget(btn_create_cert)
-        row_s_actions.addStretch()
-
-        btn_run_sign = QPushButton("✍️ Sign PDF Now...")
-        btn_run_sign.setProperty("class", "primaryButton")
-        btn_run_sign.setStyleSheet("background-color: #2563eb; color: #ffffff; font-weight: 600; padding: 6px 14px; border-radius: 4px;")
-        btn_run_sign.clicked.connect(self._execute_tab_sign)
-        row_s_actions.addWidget(btn_run_sign)
-        s_lay.addLayout(row_s_actions)
-        s_lay.addStretch()
-
-        splitter.addWidget(pane_sign)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 1)
-        layout.addWidget(splitter, stretch=1)
 
     # --- Digital Signature Event Handlers ---
     def _open_digital_signature_suite(self) -> None:
@@ -2513,6 +2537,7 @@ class PDFManagerView(QWidget):
         )
         if path:
             self.txt_tab_sign_in.setText(path)
+            self.show_input_preview(path)
 
     def _browse_tab_sign_cert(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -2556,22 +2581,34 @@ class PDFManagerView(QWidget):
             self.table_tab_signatures.setRowCount(0)
 
             if not results:
-                self.lbl_tab_verify_banner.setText("⚪ No digital signatures found in this document.")
-                self.lbl_tab_verify_banner.setStyleSheet("background-color: #1e222b; border: 1px solid #475569; border-radius: 4px; padding: 8px; color: #94a3b8;")
+                self.lbl_tab_verify_banner.setText("⚪ No digital signatures found in this PDF.")
+                self.lbl_tab_verify_banner.setStyleSheet(
+                    "background-color: rgba(128, 128, 128, 0.12); border: 1px solid rgba(128, 128, 128, 0.35); "
+                    "border-radius: 8px; padding: 10px; font-weight: 600;"
+                )
                 return
 
             has_tampered = any(r.get("tampered") or not r.get("intact") for r in results)
             all_valid = all(r.get("is_valid") for r in results)
 
             if has_tampered:
-                self.lbl_tab_verify_banner.setText("🚨 TAMPER ALERT: Document was altered or modified after signing!")
-                self.lbl_tab_verify_banner.setStyleSheet("background-color: #450a0a; border: 1px solid #ef4444; border-radius: 4px; padding: 8px; color: #f87171; font-weight: bold;")
+                self.lbl_tab_verify_banner.setText("🚨 WARNING: This PDF was changed after signing!")
+                self.lbl_tab_verify_banner.setStyleSheet(
+                    "background-color: rgba(239, 68, 68, 0.14); border: 1px solid #ef4444; "
+                    "border-radius: 8px; padding: 10px; color: #ef4444; font-weight: 700;"
+                )
             elif all_valid:
-                self.lbl_tab_verify_banner.setText(f"🛡️ VALID & INTACT ({len(results)} signature{'s' if len(results) > 1 else ''}). No modifications detected.")
-                self.lbl_tab_verify_banner.setStyleSheet("background-color: #064e3b; border: 1px solid #10b981; border-radius: 4px; padding: 8px; color: #6ee7b7; font-weight: bold;")
+                self.lbl_tab_verify_banner.setText(f"✅ VERIFIED & UNCHANGED ({len(results)} signature{'s' if len(results) > 1 else ''}).")
+                self.lbl_tab_verify_banner.setStyleSheet(
+                    "background-color: rgba(16, 185, 129, 0.14); border: 1px solid #10b981; "
+                    "border-radius: 8px; padding: 10px; color: #059669; font-weight: 700;"
+                )
             else:
-                self.lbl_tab_verify_banner.setText("⚠️ Signatures found with warnings or untrusted root certificate.")
-                self.lbl_tab_verify_banner.setStyleSheet("background-color: #451a03; border: 1px solid #f59e0b; border-radius: 4px; padding: 8px; color: #fcd34d;")
+                self.lbl_tab_verify_banner.setText("⚠️ Signature present (local/self-signed certificate).")
+                self.lbl_tab_verify_banner.setStyleSheet(
+                    "background-color: rgba(245, 158, 11, 0.14); border: 1px solid #f59e0b; "
+                    "border-radius: 8px; padding: 10px; color: #d97706; font-weight: 600;"
+                )
 
             for row, r in enumerate(results):
                 self.table_tab_signatures.insertRow(row)
@@ -2585,24 +2622,35 @@ class PDFManagerView(QWidget):
         except Exception as exc:
             QMessageBox.critical(self, "Verification Failed", f"Could not verify signatures:\n{exc}")
 
+    def _on_sign_file_dropped(self, files: List[str]) -> None:
+        if files and Path(files[0]).is_file():
+            self.txt_tab_sign_in.setText(files[0])
+            self.show_input_preview(files[0])
+            self._execute_tab_sign()
+
     def _execute_tab_sign(self) -> None:
         in_pdf = self.txt_tab_sign_in.text().strip()
-        cert_p = self.txt_tab_sign_cert.text().strip()
-        pwd = self.txt_tab_sign_pwd.text()
-        reason = self.txt_tab_sign_reason.text().strip()
-        location = self.txt_tab_sign_loc.text().strip()
+        if not in_pdf or not Path(in_pdf).is_file():
+            QMessageBox.warning(self, "Missing Document", "Please select or drop a valid PDF to sign.")
+            return
+
+        if self.chk_use_custom_cert.isChecked():
+            cert_p = self.txt_tab_sign_cert.text().strip()
+            pwd = self.txt_tab_sign_pwd.text()
+            if not cert_p or not Path(cert_p).is_file():
+                QMessageBox.warning(self, "Missing Certificate", "Please select a valid .p12/.pfx certificate.")
+                return
+            reason = self.txt_tab_sign_reason.text().strip() or "Verified & Approved"
+            location = self.txt_tab_sign_loc.text().strip()
+        else:
+            cert_p, pwd = PDFEngine.ensure_default_signing_cert()
+            reason = "Verified & Approved"
+            location = ""
+
         visible = self.chk_tab_sign_vis.isChecked()
 
-        if not in_pdf or not Path(in_pdf).is_file():
-            QMessageBox.warning(self, "Missing Document", "Please select a valid PDF to sign.")
-            return
-
-        if not cert_p or not Path(cert_p).is_file():
-            QMessageBox.warning(self, "Missing Certificate", "Please select a valid .p12/.pfx certificate.")
-            return
-
         out_path, _ = QFileDialog.getSaveFileName(
-            self, "Save Signed PDF", str(Path(in_pdf).parent / f"{Path(in_pdf).stem}_signed.pdf"), "PDF Documents (*.pdf)"
+            self, "Save Verified PDF", str(Path(in_pdf).parent / f"{Path(in_pdf).stem}_verified.pdf"), "PDF Documents (*.pdf)"
         )
         if not out_path:
             return

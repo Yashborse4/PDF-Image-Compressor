@@ -1,6 +1,6 @@
 """
-Reusable Embedded PDF Previewer & Instant Output Viewer Widget for DocuTools.
-Provides fast, crisp PyMuPDF page rendering, paging, zoom/fit-width controls,
+Reusable Embedded Continuous Scrollable PDF & Image Previewer / Instant Output Viewer.
+Provides effortless vertical scrolling through all PDF pages with automatic fit-to-width
 and one-click file/folder actions.
 """
 
@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 import fitz
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -28,34 +27,29 @@ from docutools.core.validator import format_file_size
 
 
 class PDFPreviewWidget(QFrame):
-    """Embedded live PDF previewer and instant output viewer."""
+    """Embedded continuous scrollable live PDF & Image previewer and instant output viewer."""
 
     close_requested = Signal()
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("pdfPreviewPane")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setMinimumWidth(340)
-        self.setStyleSheet("""
-            #pdfPreviewPane {
-                background-color: #161820;
-                border: 1px solid #2b2f3c;
-                border-radius: 10px;
-            }
-            #pdfPreviewPane QLabel {
-                border: none;
-                background: transparent;
-            }
-        """)
 
         self.file_path: Optional[Path] = None
         self._doc: Optional[fitz.Document] = None
         self.total_pages: int = 0
         self.current_page: int = 0
-        self.zoom_factor: float = 1.0
-        self._fit_width: bool = True
         self._is_output: bool = False
-        self._updating_spin: bool = False
+        self._is_image: bool = False
+        self._image_pixmap: Optional[QPixmap] = None
+        self._page_labels: List[QLabel] = []
+        self._last_render_w: int = 0
+
+        self._resize_timer = QTimer(self)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.timeout.connect(self._rerender_on_resize)
 
         self._init_ui()
 
@@ -64,19 +58,19 @@ class PDFPreviewWidget(QFrame):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
-        # 1. Header Bar (Mode Badge + File Info + Close)
+        # 1. Clean Header Bar (Mode Badge + File Info + Close)
         header_row = QHBoxLayout()
         header_row.setSpacing(8)
 
         self.lbl_badge = QLabel("👁 Live PDF Preview")
         self.lbl_badge.setStyleSheet(
-            "background-color: rgba(96, 205, 255, 0.14); color: #60cdff; "
+            "background-color: rgba(0, 122, 255, 0.14); color: #007aff; "
             "border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700;"
         )
         header_row.addWidget(self.lbl_badge)
 
         self.lbl_file_info = QLabel("No file loaded")
-        self.lbl_file_info.setStyleSheet("color: #cbd5e1; font-size: 11.5px; font-weight: 600;")
+        self.lbl_file_info.setStyleSheet("font-size: 11.5px; font-weight: 600;")
         header_row.addWidget(self.lbl_file_info, stretch=1)
 
         btn_close = QPushButton("✕")
@@ -91,86 +85,35 @@ class PDFPreviewWidget(QFrame):
         header_row.addWidget(btn_close)
         layout.addLayout(header_row)
 
-        # 2. Navigation & Zoom Toolbar
-        toolbar = QFrame()
-        toolbar.setObjectName("previewToolbar")
-        toolbar.setStyleSheet(
-            "#previewToolbar { background-color: #1d2029; border: 1px solid #2b2f3c; border-radius: 7px; }"
-        )
-        tb_lay = QHBoxLayout(toolbar)
-        tb_lay.setContentsMargins(6, 4, 6, 4)
-        tb_lay.setSpacing(4)
-
-        self.btn_prev = QPushButton("◀")
-        self.btn_prev.setFixedWidth(28)
-        self.btn_prev.setToolTip("Previous page")
-        self.btn_prev.clicked.connect(self.prev_page)
-        tb_lay.addWidget(self.btn_prev)
-
-        self.spin_page = QSpinBox()
-        self.spin_page.setRange(1, 1)
-        self.spin_page.setFixedWidth(54)
-        self.spin_page.valueChanged.connect(self._on_spin_changed)
-        tb_lay.addWidget(self.spin_page)
-
-        self.lbl_total = QLabel("/ 0")
-        self.lbl_total.setStyleSheet("color: #94a3b8; font-size: 11px;")
-        tb_lay.addWidget(self.lbl_total)
-
-        self.btn_next = QPushButton("▶")
-        self.btn_next.setFixedWidth(28)
-        self.btn_next.setToolTip("Next page")
-        self.btn_next.clicked.connect(self.next_page)
-        tb_lay.addWidget(self.btn_next)
-
-        tb_lay.addStretch()
-
-        self.btn_zoom_out = QPushButton("−")
-        self.btn_zoom_out.setFixedWidth(26)
-        self.btn_zoom_out.setToolTip("Zoom out")
-        self.btn_zoom_out.clicked.connect(self.zoom_out)
-        tb_lay.addWidget(self.btn_zoom_out)
-
-        self.lbl_zoom = QLabel("Fit")
-        self.lbl_zoom.setStyleSheet("color: #93c5fd; font-size: 11px; font-weight: 600; min-width: 36px;")
-        self.lbl_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        tb_lay.addWidget(self.lbl_zoom)
-
-        self.btn_zoom_in = QPushButton("+")
-        self.btn_zoom_in.setFixedWidth(26)
-        self.btn_zoom_in.setToolTip("Zoom in")
-        self.btn_zoom_in.clicked.connect(self.zoom_in)
-        tb_lay.addWidget(self.btn_zoom_in)
-
-        self.btn_fit = QPushButton("Fit")
-        self.btn_fit.setToolTip("Fit page to width")
-        self.btn_fit.setStyleSheet("padding: 3px 8px; font-size: 11px;")
-        self.btn_fit.clicked.connect(self.fit_to_width)
-        tb_lay.addWidget(self.btn_fit)
-
-        layout.addWidget(toolbar)
-
-        # 3. Scrollable PDF Page Canvas
+        # 2. Continuous Scrollable Page Stream (Zero button clutter)
         self.scroll = QScrollArea()
+        self.scroll.setObjectName("previewScroll")
         self.scroll.setWidgetResizable(True)
-        self.scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.scroll.setStyleSheet("background-color: #0e1015; border: 1px solid #232631; border-radius: 8px;")
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+
+        self.scroll_container = QWidget()
+        self.pages_layout = QVBoxLayout(self.scroll_container)
+        self.pages_layout.setContentsMargins(12, 12, 12, 12)
+        self.pages_layout.setSpacing(14)
+        self.pages_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         self.lbl_canvas = QLabel(
             "👁 Live PDF Preview & Instant Output Viewer\n\n"
             "Select any PDF or run an operation\n"
-            "to inspect the output here immediately."
+            "to scroll through the output here immediately."
         )
         self.lbl_canvas.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lbl_canvas.setWordWrap(True)
-        self.lbl_canvas.setStyleSheet("color: #64748b; font-size: 12px; padding: 24px;")
-        self.scroll.setWidget(self.lbl_canvas)
+        self.lbl_canvas.setStyleSheet("color: #6e6e73; font-size: 12px; padding: 24px;")
+        self.pages_layout.addWidget(self.lbl_canvas)
+
+        self.scroll.setWidget(self.scroll_container)
         layout.addWidget(self.scroll, stretch=1)
 
-        # 4. Quick Output Actions Footer
+        # 3. Quick Output Actions Footer
         footer = QHBoxLayout()
         footer.setSpacing(8)
-        self.btn_open_external = QPushButton("📂 Open PDF")
+        self.btn_open_external = QPushButton("📂 Open File")
         self.btn_open_external.setEnabled(False)
         self.btn_open_external.clicked.connect(self._open_external)
         footer.addWidget(self.btn_open_external)
@@ -181,6 +124,15 @@ class PDFPreviewWidget(QFrame):
         footer.addWidget(self.btn_open_folder)
         layout.addLayout(footer)
 
+    def _clear_page_widgets(self) -> None:
+        self._page_labels.clear()
+        while self.pages_layout.count():
+            item = self.pages_layout.takeAt(0)
+            w = item.widget()
+            if w is not None and w is not self.lbl_canvas:
+                w.hide()
+                w.deleteLater()
+
     def clear(self) -> None:
         """Close any loaded document and reset to empty state."""
         if self._doc is not None:
@@ -190,18 +142,76 @@ class PDFPreviewWidget(QFrame):
                 pass
             self._doc = None
         self.file_path = None
+        self._image_pixmap = None
+        self._is_image = False
         self.total_pages = 0
         self.current_page = 0
         self.lbl_file_info.setText("No file loaded")
-        self.lbl_total.setText("/ 0")
         self.btn_open_external.setEnabled(False)
         self.btn_open_folder.setEnabled(False)
+        self._clear_page_widgets()
         self.lbl_canvas.setPixmap(QPixmap())
         self.lbl_canvas.setText(
             "👁 Live PDF Preview & Instant Output Viewer\n\n"
             "Select any PDF or run an operation\n"
-            "to inspect the output here immediately."
+            "to scroll through the output here immediately."
         )
+        self.lbl_canvas.show()
+        self.pages_layout.addWidget(self.lbl_canvas)
+
+    def load_file(
+        self,
+        file_path: str | Path,
+        password: Optional[str] = None,
+        is_output: bool = False,
+    ) -> bool:
+        """Load either a PDF or an image file into the continuous scrollable viewer."""
+        p = Path(file_path)
+        if not p.is_file():
+            return False
+        if p.suffix.lower() == ".pdf":
+            return self.load_pdf(p, password=password, is_output=is_output)
+        if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}:
+            return self.load_image(p, is_output=is_output)
+        return False
+
+    def load_image(self, file_path: str | Path, is_output: bool = True) -> bool:
+        """Load an exported or source image into the scrollable viewer."""
+        p = Path(file_path)
+        if not p.is_file():
+            return False
+        if self._doc is not None:
+            try:
+                self._doc.close()
+            except Exception:
+                pass
+            self._doc = None
+
+        px = QPixmap()
+        if not px.load(str(p)):
+            return False
+
+        self.file_path = p
+        self._is_image = True
+        self._image_pixmap = px
+        self.total_pages = 1
+        self.current_page = 0
+        self._is_output = is_output
+
+        self._update_badge(is_output, is_image=True)
+        size_str = format_file_size(p.stat().st_size)
+        self.lbl_file_info.setText(f"{p.name}  •  {px.width()}×{px.height()} px  •  {size_str}")
+        self.btn_open_external.setEnabled(True)
+        self.btn_open_folder.setEnabled(True)
+
+        self._clear_page_widgets()
+        avail_w = max(280, self.scroll.viewport().width() - 36)
+        scaled = px.scaledToWidth(avail_w, Qt.TransformationMode.SmoothTransformation) if px.width() > avail_w else px
+        self.lbl_canvas.setText("")
+        self.lbl_canvas.setPixmap(scaled)
+        self.lbl_canvas.show()
+        self.pages_layout.addWidget(self.lbl_canvas)
+        return True
 
     def load_pdf(
         self,
@@ -209,7 +219,7 @@ class PDFPreviewWidget(QFrame):
         password: Optional[str] = None,
         is_output: bool = False,
     ) -> bool:
-        """Load a PDF file into the previewer (or instant output viewer)."""
+        """Load all pages of a PDF into the continuous scrollable viewer."""
         p = Path(file_path)
         if not p.is_file():
             return False
@@ -233,107 +243,114 @@ class PDFPreviewWidget(QFrame):
                     self.lbl_file_info.setText(f"{p.name} (Encrypted)")
                     self.btn_open_external.setEnabled(True)
                     self.btn_open_folder.setEnabled(True)
+                    self._clear_page_widgets()
                     self.lbl_canvas.setPixmap(QPixmap())
                     self.lbl_canvas.setText(f"🔒 '{p.name}' is password-protected.\nUnlock or enter password to preview.")
+                    self.lbl_canvas.show()
+                    self.pages_layout.addWidget(self.lbl_canvas)
                     return False
 
             self._doc = doc
+            self._is_image = False
+            self._image_pixmap = None
             self.file_path = p
             self.total_pages = len(doc)
             self.current_page = 0
             self._is_output = is_output
 
-            if is_output:
-                self.lbl_badge.setText("✨ Instant Output Viewer")
-                self.lbl_badge.setStyleSheet(
-                    "background-color: rgba(16, 185, 129, 0.16); color: #34d399; "
-                    "border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700;"
-                )
-            else:
-                self.lbl_badge.setText("👁 Live PDF Preview")
-                self.lbl_badge.setStyleSheet(
-                    "background-color: rgba(96, 205, 255, 0.14); color: #60cdff; "
-                    "border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700;"
-                )
-
+            self._update_badge(is_output, is_image=False)
             size_str = format_file_size(p.stat().st_size)
             self.lbl_file_info.setText(f"{p.name}  •  {self.total_pages} pg  •  {size_str}")
-
-            self._updating_spin = True
-            self.spin_page.setRange(1, max(1, self.total_pages))
-            self.spin_page.setValue(1)
-            self._updating_spin = False
-            self.lbl_total.setText(f"/ {self.total_pages}")
-
             self.btn_open_external.setEnabled(True)
             self.btn_open_folder.setEnabled(True)
-            self._render_page()
+
+            self._render_all_pages()
             return True
         except Exception as exc:
+            self._clear_page_widgets()
             self.lbl_canvas.setPixmap(QPixmap())
             self.lbl_canvas.setText(f"Could not preview '{p.name}':\n{exc}")
+            self.lbl_canvas.show()
+            self.pages_layout.addWidget(self.lbl_canvas)
             return False
 
-    def _render_page(self) -> None:
+    def _update_badge(self, is_output: bool, is_image: bool = False) -> None:
+        if is_output:
+            self.lbl_badge.setText("✨ Instant Output Viewer")
+            self.lbl_badge.setStyleSheet(
+                "background-color: rgba(16, 185, 129, 0.16); color: #10b981; "
+                "border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700;"
+            )
+        else:
+            self.lbl_badge.setText("👁 Live Image Preview" if is_image else "👁 Live PDF Preview")
+            self.lbl_badge.setStyleSheet(
+                "background-color: rgba(0, 122, 255, 0.14); color: #007aff; "
+                "border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700;"
+            )
+
+    def _render_all_pages(self) -> None:
         if self._doc is None or self.total_pages == 0:
             return
-        page = self._doc[self.current_page]
-        if self._fit_width:
-            avail_w = max(260, self.scroll.viewport().width() - 28)
-            rect = page.rect
-            zoom = avail_w / max(rect.width, 1.0)
-            self.zoom_factor = max(0.25, min(3.5, zoom))
-            self.lbl_zoom.setText("Fit")
-        else:
-            self.lbl_zoom.setText(f"{int(self.zoom_factor * 100)}%")
+        self._clear_page_widgets()
+        self.lbl_canvas.hide()
 
-        # Render at 1.25x device scale for sharp text, then display cleanly
-        mat = fitz.Matrix(self.zoom_factor, self.zoom_factor)
-        pix = page.get_pixmap(matrix=mat, alpha=False)
-        qimg = pix.tobytes("png")
-        px = QPixmap()
-        px.loadFromData(qimg, "PNG")
-        self.lbl_canvas.setText("")
-        self.lbl_canvas.setPixmap(px)
+        self._last_render_w = max(280, self.scroll.viewport().width() - 40)
+        avail_w = self._last_render_w
+        max_render_pages = min(self.total_pages, 50)
 
-        self.btn_prev.setEnabled(self.current_page > 0)
-        self.btn_next.setEnabled(self.current_page < self.total_pages - 1)
+        for idx in range(max_render_pages):
+            page = self._doc[idx]
+            zoom = max(0.3, min(2.5, avail_w / max(page.rect.width, 1.0)))
+            pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+            px = QPixmap()
+            px.loadFromData(pix.tobytes("png"), "PNG")
 
-    def _on_spin_changed(self, val: int) -> None:
-        if self._updating_spin or self.total_pages == 0:
+            if idx == 0:
+                self.lbl_canvas.setPixmap(px)
+
+            page_lbl = QLabel()
+            page_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            page_lbl.setPixmap(px)
+            page_lbl.setStyleSheet("background-color: #ffffff; border: 1px solid #d1d5db; border-radius: 6px; padding: 2px;")
+            self.pages_layout.addWidget(page_lbl)
+            self._page_labels.append(page_lbl)
+
+            caption = QLabel(f"Page {idx + 1} of {self.total_pages}")
+            caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            caption.setStyleSheet("color: #6e6e73; font-size: 10.5px; border: none; background: transparent;")
+            self.pages_layout.addWidget(caption)
+
+        if self.total_pages > max_render_pages:
+            note = QLabel(f"Showing first {max_render_pages} of {self.total_pages} pages. Click 'Open File' below to view all pages.")
+            note.setWordWrap(True)
+            note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            note.setStyleSheet("color: #6e6e73; font-size: 11px; padding: 8px;")
+            self.pages_layout.addWidget(note)
+
+    def _rerender_on_resize(self) -> None:
+        if not self.isVisible():
             return
-        self.current_page = max(0, min(self.total_pages - 1, val - 1))
-        self._render_page()
+        avail_w = max(280, self.scroll.viewport().width() - 40)
+        if abs(avail_w - self._last_render_w) < 24:
+            return
+        self._last_render_w = avail_w
+        if self._is_image and self._image_pixmap and not self._image_pixmap.isNull():
+            scaled = (
+                self._image_pixmap.scaledToWidth(avail_w, Qt.TransformationMode.SmoothTransformation)
+                if self._image_pixmap.width() > avail_w
+                else self._image_pixmap
+            )
+            self.lbl_canvas.setPixmap(scaled)
+        elif self._doc is not None and self.total_pages > 0:
+            self._render_all_pages()
 
-    def prev_page(self) -> None:
-        if self.current_page > 0:
-            self.current_page -= 1
-            self._updating_spin = True
-            self.spin_page.setValue(self.current_page + 1)
-            self._updating_spin = False
-            self._render_page()
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._resize_timer.start(60)
 
-    def next_page(self) -> None:
-        if self.current_page < self.total_pages - 1:
-            self.current_page += 1
-            self._updating_spin = True
-            self.spin_page.setValue(self.current_page + 1)
-            self._updating_spin = False
-            self._render_page()
-
-    def zoom_in(self) -> None:
-        self._fit_width = False
-        self.zoom_factor = min(3.5, self.zoom_factor + 0.2)
-        self._render_page()
-
-    def zoom_out(self) -> None:
-        self._fit_width = False
-        self.zoom_factor = max(0.3, self.zoom_factor - 0.2)
-        self._render_page()
-
-    def fit_to_width(self) -> None:
-        self._fit_width = True
-        self._render_page()
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._resize_timer.start(80)
 
     def _open_external(self) -> None:
         if self.file_path and self.file_path.exists():

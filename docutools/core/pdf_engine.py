@@ -1053,6 +1053,26 @@ class PDFEngine:
         return results
 
     @staticmethod
+    def ensure_default_signing_cert() -> tuple[str, str]:
+        """Return (cert_path, password) for an auto-managed local X.509 signing certificate."""
+        import os
+
+        base_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "DocuTools"
+        base_dir.mkdir(parents=True, exist_ok=True)
+        cert_path = base_dir / "docutools_auto_signer.p12"
+        auto_pwd = "docutools-local-auto-cert"
+
+        if not cert_path.is_file():
+            PDFEngine.generate_self_signed_certificate(
+                out_path=cert_path,
+                common_name="DocuTools Verified Signer",
+                password=auto_pwd,
+                valid_days=3650,
+                key_size=2048,
+            )
+        return str(cert_path), auto_pwd
+
+    @staticmethod
     def generate_self_signed_certificate(
         out_path: str | Path,
         common_name: str,

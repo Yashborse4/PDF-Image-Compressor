@@ -44,20 +44,22 @@ class FluentCard(QFrame):
 
         if icon_name:
             icon_badge = QFrame()
+            icon_badge.setFixedSize(38, 38)
             icon_badge.setStyleSheet(
-                "background-color: rgba(96, 205, 255, 0.12); "
-                "border-radius: 8px; "
-                "min-width: 38px; min-height: 38px; max-width: 38px; max-height: 38px;"
+                "background-color: rgba(0, 122, 255, 0.12); "
+                "border: none; border-radius: 9px;"
             )
             badge_layout = QVBoxLayout(icon_badge)
             badge_layout.setContentsMargins(0, 0, 0, 0)
             badge_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             icon_label = QLabel()
-            icon_label.setPixmap(qta.icon(icon_name, color="#60cdff").pixmap(QSize(20, 20)))
-            icon_label.setStyleSheet("background: transparent;")
+            icon_label.setFixedSize(20, 20)
+            icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon_label.setPixmap(qta.icon(icon_name, color="#007aff").pixmap(QSize(20, 20)))
+            icon_label.setStyleSheet("background: transparent; border: none;")
             badge_layout.addWidget(icon_label)
-            header_layout.addWidget(icon_badge)
+            header_layout.addWidget(icon_badge, alignment=Qt.AlignmentFlag.AlignVCenter)
 
         if title:
             self.title_label = QLabel(title)
@@ -106,20 +108,22 @@ class StatCard(QFrame):
 
         if icon_name:
             icon_circle = QFrame()
+            icon_circle.setFixedSize(40, 40)
             icon_circle.setStyleSheet(
-                "background-color: rgba(96, 205, 255, 0.12); "
-                "border-radius: 20px; "
-                "min-width: 40px; min-height: 40px; max-width: 40px; max-height: 40px;"
+                "background-color: rgba(0, 122, 255, 0.12); "
+                "border: none; border-radius: 20px;"
             )
             c_layout = QVBoxLayout(icon_circle)
             c_layout.setContentsMargins(0, 0, 0, 0)
             c_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
             icon_lbl = QLabel()
-            icon_lbl.setPixmap(qta.icon(icon_name, color="#60cdff").pixmap(QSize(20, 20)))
-            icon_lbl.setStyleSheet("background: transparent;")
+            icon_lbl.setFixedSize(20, 20)
+            icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon_lbl.setPixmap(qta.icon(icon_name, color="#007aff").pixmap(QSize(20, 20)))
+            icon_lbl.setStyleSheet("background: transparent; border: none;")
             c_layout.addWidget(icon_lbl)
-            layout.addWidget(icon_circle)
+            layout.addWidget(icon_circle, alignment=Qt.AlignmentFlag.AlignVCenter)
 
         text_layout = QVBoxLayout()
         text_layout.setSpacing(3)
@@ -161,37 +165,45 @@ class FileDropArea(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("FileDropArea")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setProperty("dragActive", False)
         self.accepted_extensions = accepted_extensions or set()
         self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(112)
-        self._apply_normal_style()
+        self.setMinimumHeight(124)
 
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.setContentsMargins(20, 14, 20, 14)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(6)
 
         self.icon_lbl = QLabel()
+        self.icon_lbl.setFrameShape(QFrame.Shape.NoFrame)
         self.icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.icon_lbl.setPixmap(qta.icon("fa5s.cloud-upload-alt", color="#60cdff").pixmap(QSize(36, 36)))
+        self.icon_lbl.setPixmap(qta.icon("fa5s.cloud-upload-alt", color="#007aff").pixmap(QSize(38, 38)))
+        self.icon_lbl.setStyleSheet("border: none; background: transparent;")
         layout.addWidget(self.icon_lbl)
 
         self.label = QLabel(prompt_text)
+        self.label.setFrameShape(QFrame.Shape.NoFrame)
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        font = QFont("Segoe UI Variable Display", 11.5, QFont.Weight.DemiBold)
+        font = QFont("Segoe UI Variable Display", 12, QFont.Weight.DemiBold)
         self.label.setFont(font)
         self.label.setStyleSheet("border: none; background: transparent;")
         layout.addWidget(self.label)
 
         ext_text = "Supports: " + ", ".join(sorted(self.accepted_extensions)) if self.accepted_extensions else "PDF, Word (DOCX), PNG, JPG, WebP, TIFF"
         self.ext_label = QLabel(ext_text)
+        self.ext_label.setFrameShape(QFrame.Shape.NoFrame)
         self.ext_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ext_label.setStyleSheet("color: #64748b; font-size: 10.5px; border: none; background: transparent;")
+        self.ext_label.setStyleSheet("color: #6e6e73; font-size: 11px; border: none; background: transparent;")
         layout.addWidget(self.ext_label)
 
-    def _apply_normal_style(self) -> None:
-        self.setStyleSheet("")
+    def _set_drag_active(self, active: bool) -> None:
+        self.setProperty("dragActive", active)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -209,24 +221,14 @@ class FileDropArea(QFrame):
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
-            self.setStyleSheet(
-                "#FileDropArea {"
-                "  border: 2px dashed #60cdff;"
-                "  border-radius: 14px;"
-                "  background-color: rgba(96, 205, 255, 0.12);"
-                "}"
-                "#FileDropArea QLabel {"
-                "  border: none;"
-                "  background: transparent;"
-                "}"
-            )
+            self._set_drag_active(True)
 
     def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:
-        self._apply_normal_style()
+        self._set_drag_active(False)
         event.accept()
 
     def dropEvent(self, event: QDropEvent) -> None:
-        self._apply_normal_style()
+        self._set_drag_active(False)
         urls = event.mimeData().urls()
         dropped_files: list[str] = []
 

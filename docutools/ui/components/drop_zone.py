@@ -40,6 +40,9 @@ class DropZone(QFrame):
         self.multi_select = multi_select
 
         self.setObjectName("dropZone")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setProperty("dragActive", False)
         self._is_hovered = False
 
         layout = QVBoxLayout(self)
@@ -62,7 +65,7 @@ class DropZone(QFrame):
         # Subtitle
         self.subtitle_label = QLabel(subtitle)
         self.subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.subtitle_label.setStyleSheet("font-size: 12px; color: #888899; background: transparent; border: none;")
+        self.subtitle_label.setStyleSheet("font-size: 12px; color: #6e6e73; background: transparent; border: none;")
         layout.addWidget(self.subtitle_label)
 
         # Browse Button
@@ -91,22 +94,9 @@ class DropZone(QFrame):
         self._update_style()
 
     def _update_style(self) -> None:
-        if self._is_hovered:
-            self.setStyleSheet("""
-                QFrame#dropZone {
-                    border: 2px dashed #3b82f6;
-                    border-radius: 12px;
-                    background-color: rgba(37, 99, 235, 0.12);
-                }
-            """)
-        else:
-            self.setStyleSheet("""
-                QFrame#dropZone {
-                    border: 2px dashed #4b5563;
-                    border-radius: 12px;
-                    background-color: rgba(30, 32, 38, 0.4);
-                }
-            """)
+        self.setProperty("dragActive", self._is_hovered)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():

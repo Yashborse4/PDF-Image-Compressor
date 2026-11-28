@@ -48,16 +48,16 @@ class DocuToolsMainWindow(QMainWindow):
     """The unified primary desktop window for DocuTools with Windows 11 Fluent UI and smooth transitions."""
 
     PAGE_TITLES = {
-        "home": ("Home Dashboard", "Overview, stats, and quick tools"),
-        "pdf_tools": ("PDF Management Tools", "Merge, split, compress, and organize pages"),
-        "pdf_editor": ("Advanced PDF Editor", "In-place text editing, annotations, and signing"),
-        "doc_editor": ("Document Editor", "Word-style DOCX rich-text workspace"),
-        "image_tools": ("Image Studio", "Resize, crop, and compress images to target sizes"),
-        "converter": ("File Converter", "Universal local document and image conversions"),
-        "batch": ("Batch Processing Queue", "Concurrent batch processing with live progress"),
-        "history": ("Processing History", "Local SQLite audit trail of all operations"),
-        "settings": ("Settings", "Preferences, theme, and default export directories"),
-        "about": ("About DocuTools", "Version details, offline pledge, and licenses"),
+        "home": ("Home", "Pick a task or drop any file to get started"),
+        "pdf_tools": ("PDF Tools", "Combine, remove pages, split, shrink, lock, or sign PDFs"),
+        "pdf_editor": ("Edit PDF", "Click any text on a page to edit, highlight, or sign"),
+        "doc_editor": ("Word Editor", "Write or edit Word documents and export as PDF"),
+        "image_tools": ("Image Tools", "Resize, shrink to an exact KB size, or convert photos"),
+        "converter": ("Convert Files", "Convert between PDF, Word, and images"),
+        "batch": ("Bulk Process", "Shrink or convert many files at once"),
+        "history": ("History", "Recent files and tasks completed on this PC"),
+        "settings": ("Settings", "Theme, save folder, and default quality"),
+        "about": ("About DocuTools", "App version, privacy guarantee, and licenses"),
     }
 
     def __init__(self) -> None:
@@ -82,6 +82,15 @@ class DocuToolsMainWindow(QMainWindow):
 
         self._build_ui()
         self._setup_status_bar()
+        self._sync_initial_settings()
+
+    def _sync_initial_settings(self) -> None:
+        """Apply persisted user settings to tool views immediately on startup."""
+        for key in ("default_output_dir", "image_compression_quality", "pdf_compression_preset"):
+            val = self.settings.get(key)
+            if val is not None:
+                self._on_setting_changed(key, val)
+        self.status_label.setText("Ready — 100% offline & private")
 
     def _build_ui(self) -> None:
         central_widget = QWidget(self)
@@ -94,7 +103,7 @@ class DocuToolsMainWindow(QMainWindow):
         root_layout.setSpacing(0)
 
         # 1. Left Sidebar
-        self.sidebar = SidebarWidget(self)
+        self.sidebar = SidebarWidget(theme_mode=self.settings.get("theme", "dark"), parent=self)
         self.sidebar.page_selected.connect(self._navigate_to_page)
         root_layout.addWidget(self.sidebar)
 
@@ -115,6 +124,7 @@ class DocuToolsMainWindow(QMainWindow):
         self.dashboard_view = DashboardView(self)
         self.dashboard_view.navigate_to.connect(self._navigate_to_page)
         self.dashboard_view.open_file_requested.connect(self._handle_open_file)
+        self.dashboard_view.route_files_requested.connect(self._handle_route_files)
         self._add_page("home", self.dashboard_view)
 
         # 1. PDF Tools (Manager)
@@ -148,6 +158,7 @@ class DocuToolsMainWindow(QMainWindow):
         # 8. Settings
         self.settings_view = SettingsView(self)
         self.settings_view.theme_changed.connect(self._on_theme_changed)
+        self.settings_view.settings_changed.connect(self._on_setting_changed)
         self._add_page("settings", self.settings_view)
 
         # 9. About
@@ -176,6 +187,8 @@ class DocuToolsMainWindow(QMainWindow):
         crumb_layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)
 
         header_icon_lbl = QLabel()
+        header_icon_lbl.setFixedSize(26, 26)
+        header_icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_png = get_app_icon_path(ico=False)
         if Path(icon_png).exists():
             header_icon_lbl.setPixmap(QPixmap(icon_png).scaled(24, 24, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
@@ -186,33 +199,33 @@ class DocuToolsMainWindow(QMainWindow):
 
         title_box = QVBoxLayout()
         title_box.setSpacing(1)
-        self.header_title = QLabel("Home Dashboard")
+        self.header_title = QLabel("Home")
         self.header_title.setFont(QFont("Segoe UI Variable Display", 13, QFont.Weight.Bold))
         title_box.addWidget(self.header_title)
 
-        self.header_sub = QLabel("Overview, stats, and quick tools")
-        self.header_sub.setStyleSheet("color: #64748b; font-size: 10.5px;")
+        self.header_sub = QLabel("Pick a task or drop any file to get started")
+        self.header_sub.setStyleSheet("color: #6e6e73; font-size: 10.5px;")
         title_box.addWidget(self.header_sub)
         crumb_layout.addLayout(title_box)
 
         header_layout.addLayout(crumb_layout)
         header_layout.addStretch()
 
-        # Windows 11 Pill Search Bar
+        # Pill Search Bar
         self.search_bar = QLineEdit()
         self.search_bar.setObjectName("searchBar")
-        self.search_bar.setPlaceholderText("Search tools & actions (e.g. merge, compress, docx)...")
+        self.search_bar.setPlaceholderText("Find a tool (e.g. merge, remove pages, shrink)...")
         self.search_bar.addAction(qta.icon("fa5s.search", color="#9ca3af"), QLineEdit.ActionPosition.LeadingPosition)
-        self.search_bar.setFixedWidth(300)
+        self.search_bar.setFixedWidth(310)
         self.search_bar.returnPressed.connect(self._on_search_submitted)
         header_layout.addWidget(self.search_bar)
 
         # Theme toggle button
         self.theme_btn = QPushButton()
         self.theme_btn.setProperty("variant", "flat")
-        self.theme_btn.setToolTip("Toggle Theme (Dark / Light)")
+        self.theme_btn.setToolTip("Switch Light / Dark Mode")
         is_dark = self.settings.get("theme", "dark") == "dark"
-        self.theme_btn.setIcon(qta.icon("fa5s.sun" if is_dark else "fa5s.moon", color="#60cdff"))
+        self.theme_btn.setIcon(qta.icon("fa5s.sun" if is_dark else "fa5s.moon", color="#60cdff" if is_dark else "#007aff"))
         self.theme_btn.clicked.connect(self._toggle_theme)
         header_layout.addWidget(self.theme_btn)
 
@@ -246,6 +259,8 @@ class DocuToolsMainWindow(QMainWindow):
 
             if sub_tab and hasattr(target, "switch_to_tab"):
                 target.switch_to_tab(sub_tab)
+            elif sub_tab and hasattr(target, "switch_to_mode"):
+                target.switch_to_mode(sub_tab)
 
             title, sub = self.PAGE_TITLES.get(page_id, ("DocuTools", ""))
             self.header_title.setText(title)
@@ -264,25 +279,29 @@ class DocuToolsMainWindow(QMainWindow):
         if not query:
             return
 
-        if any(w in query for w in ["compress", "shrink", "deflate"]):
+        if any(w in query for w in ["compress", "shrink", "smaller", "deflate"]):
             self._navigate_to_page("pdf_tools:compress")
-        elif any(w in query for w in ["split", "extract", "range", "burst"]):
+        elif any(w in query for w in ["remove", "delete", "erase"]):
+            self._navigate_to_page("pdf_tools:remove")
+        elif any(w in query for w in ["split", "extract", "range", "burst", "separate"]):
             self._navigate_to_page("pdf_tools:split")
-        elif any(w in query for w in ["protect", "lock", "encrypt", "password"]):
+        elif any(w in query for w in ["protect", "lock", "unlock", "encrypt", "decrypt", "password"]):
             self._navigate_to_page("pdf_tools:protect")
-        elif any(w in query for w in ["merge", "reorder", "organize", "page"]):
+        elif any(w in query for w in ["merge", "combine", "reorder", "rotate", "organize", "page"]):
             self._navigate_to_page("pdf_tools:organize")
-        elif any(w in query for w in ["sign", "signature", "certificate", "pades"]):
+        elif any(w in query for w in ["sign", "verify", "signature", "certificate", "pades"]):
             self._navigate_to_page("pdf_tools:sign")
+        elif any(w in query for w in ["redact", "stamp", "hide text"]):
+            self._navigate_to_page("pdf_tools:editor")
         elif any(w in query for w in ["edit", "annotation", "annotate", "text", "highlight"]):
             self._navigate_to_page("pdf_editor")
         elif any(w in query for w in ["doc", "docx", "word", "rich", "write"]):
             self._navigate_to_page("doc_editor")
-        elif any(w in query for w in ["image", "resize", "crop", "compress", "photo", "pic", "kb", "target"]):
+        elif any(w in query for w in ["image", "resize", "crop", "photo", "pic", "kb", "target"]):
             self._navigate_to_page("image_tools")
-        elif any(w in query for w in ["convert", "conversion", "transcode", "export"]):
+        elif any(w in query for w in ["convert", "conversion", "jpg", "png", "webp", "export"]):
             self._navigate_to_page("converter")
-        elif any(w in query for w in ["batch", "queue", "bulk"]):
+        elif any(w in query for w in ["batch", "queue", "bulk", "many"]):
             self._navigate_to_page("batch")
         elif any(w in query for w in ["history", "log", "audit", "recent"]):
             self._navigate_to_page("history")
@@ -291,7 +310,7 @@ class DocuToolsMainWindow(QMainWindow):
         elif any(w in query for w in ["about", "license", "version"]):
             self._navigate_to_page("about")
         else:
-            self.status_label.setText(f"No direct match for '{query}'. Try 'merge', 'edit', 'resize'...")
+            self.status_label.setText(f"No match for '{query}'. Try 'merge', 'remove', 'shrink', 'sign'...")
 
         self.search_bar.clear()
 
@@ -303,35 +322,85 @@ class DocuToolsMainWindow(QMainWindow):
         if ext == ".pdf":
             self._navigate_to_page("pdf_editor")
             self.pdf_editor_view.load_pdf(str(path))
-            self.status_label.setText(f"Loaded PDF: {path.name}")
+            self.status_label.setText(f"Opened PDF: {path.name}")
         elif ext in {".docx", ".doc"}:
             self._navigate_to_page("doc_editor")
-            if hasattr(self.doc_editor_view, "_open_file_path"):
-                self.doc_editor_view._open_file_path(path)
-            self.status_label.setText(f"Loaded Document: {path.name}")
-        elif ext in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+            if hasattr(self.doc_editor_view, "load_docx"):
+                self.doc_editor_view.load_docx(str(path))
+            self.status_label.setText(f"Opened Word Doc: {path.name}")
+        elif ext in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}:
             self._navigate_to_page("image_tools")
-            if hasattr(self.image_tools_view, "_load_single_image"):
-                self.image_tools_view._load_single_image(str(path))
-            self.status_label.setText(f"Loaded Image: {path.name}")
+            if hasattr(self.image_tools_view, "load_image"):
+                self.image_tools_view.load_image(str(path))
+            self.status_label.setText(f"Opened Image: {path.name}")
+
+    def _handle_route_files(self, file_paths: list[str], target_page: str) -> None:
+        """Load dropped files directly into the selected tool and sub-tab."""
+        if not file_paths:
+            return
+        self._navigate_to_page(target_page)
+        page_id = target_page.split(":", 1)[0]
+        sub_tab = target_page.split(":", 1)[1] if ":" in target_page else None
+
+        if page_id == "pdf_tools":
+            if hasattr(self.pdf_tools_view, "load_files_for_tab"):
+                self.pdf_tools_view.load_files_for_tab(file_paths, sub_tab or "organize")
+            else:
+                self.pdf_tools_view.add_pdf_files(file_paths)
+        elif page_id == "pdf_editor":
+            self.pdf_editor_view.load_pdf(file_paths[0])
+        elif page_id == "image_tools":
+            if sub_tab == "batch" and hasattr(self.image_tools_view, "tabs"):
+                self.image_tools_view.tabs.setCurrentIndex(1)
+                self.image_tools_view._add_batch_files(file_paths)
+            else:
+                self.image_tools_view.load_image(file_paths[0])
+        elif page_id == "doc_editor":
+            self.doc_editor_view.load_docx(file_paths[0])
+
+        self.status_label.setText(f"Ready: {len(file_paths)} file(s) loaded")
 
     def _toggle_theme(self) -> None:
         """Toggle between dark and light themes."""
-        import qtawesome as qta
         current = self.settings.get("theme", "dark")
         new_theme = "light" if current == "dark" else "dark"
         self.settings.set("theme", new_theme)
         self._on_theme_changed(new_theme)
 
     def _on_theme_changed(self, new_theme: str) -> None:
-        """Apply theme update across entire app."""
+        """Apply theme update across entire app and keep Sidebar & Settings synced."""
         import qtawesome as qta
         app = QApplication.instance()
         if app:
             apply_theme(app, new_theme)
         is_dark = new_theme == "dark"
-        self.theme_btn.setIcon(qta.icon("fa5s.sun" if is_dark else "fa5s.moon", color="#60cdff"))
+        self.theme_btn.setIcon(qta.icon("fa5s.sun" if is_dark else "fa5s.moon", color="#60cdff" if is_dark else "#007aff"))
+        if hasattr(self, "sidebar"):
+            self.sidebar.update_theme(new_theme)
+        if hasattr(self, "settings_view"):
+            self.settings_view.sync_from_settings()
+        self.status_label.setText(f"Switched to {new_theme.title()} Mode")
         logger.info("Theme switched to %s", new_theme)
+
+    def _on_setting_changed(self, key: str, value: object) -> None:
+        """Immediately propagate updated Settings into all active views."""
+        if key == "default_output_dir" and isinstance(value, str):
+            if hasattr(self.converter_view, "txt_output_dir"):
+                self.converter_view.txt_output_dir.setText(value)
+            if hasattr(self.batch_view, "txt_out_dir"):
+                self.batch_view.txt_out_dir.setText(value)
+        elif key == "image_compression_quality" and isinstance(value, int):
+            if hasattr(self.image_tools_view, "slider_quality"):
+                self.image_tools_view.slider_quality.setValue(value)
+        elif key == "pdf_compression_preset" and isinstance(value, str):
+            preset_idx_map = {"recommended": 0, "high": 1, "lossless": 2}
+            idx = preset_idx_map.get(value, 0)
+            if hasattr(self.pdf_tools_view, "combo_compress_level"):
+                self.pdf_tools_view.combo_compress_level.setCurrentIndex(idx)
+            if hasattr(self.pdf_tools_view, "combo_compress_profile"):
+                self.pdf_tools_view.combo_compress_profile.setCurrentIndex(idx)
+        if key != "theme":
+            self.status_label.setText(f"Saved: {key.replace('_', ' ').title()}")
 
     def closeEvent(self, event) -> None:
         """Persist window geometry on exit."""

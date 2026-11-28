@@ -2,6 +2,7 @@
 Unit tests for Large Page Preview & Inspection Dialog, Select All Pages, and Thumbnail inspection.
 """
 
+import os
 import sys
 from pathlib import Path
 import pytest
@@ -14,6 +15,7 @@ from docutools.ui.components.thumbnail_card import ThumbnailCard
 
 @pytest.fixture(scope="session")
 def qapp():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance()
     if app is None:
         app = QApplication([])

@@ -15,6 +15,7 @@ from PySide6.QtCore import QThreadPool
 
 @pytest.fixture(scope="session")
 def qapp():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
@@ -149,6 +150,20 @@ def test_pdf_manager_view_all_in_one_workflow(qapp, two_sample_pdfs, tmp_path):
     view._remove_document(1)
     # Remaining pages should only belong to doc_id 2
     assert all(p["doc_id"] == 2 for p in view.pages_data)
+
+    # 6. Double-click + delete guard on ThumbnailCard never raises RuntimeError
+    card = view.thumbnail_widgets[0]
+    card.btn_delete.click()
+    assert len(view.pages_data) == 3
+
+    # 7. ProgressCard compatibility aliases work for shrink/lock operations
+    view.progress_card.start_operation("Test")
+    view.progress_card.set_success("Done")
+    view.progress_card.set_error("Err")
+
+    # 8. Default 1-click signing cert can be provisioned automatically
+    cert_p, pwd = PDFEngine.ensure_default_signing_cert()
+    assert Path(cert_p).is_file() and pwd
 
     view.close()
 

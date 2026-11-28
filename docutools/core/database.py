@@ -18,6 +18,7 @@ class Database:
     """Manages local SQLite database storage for DocuTools."""
 
     def __init__(self, db_path: Optional[str | Path] = None):
+        self._mirror_app_history = db_path is None
         if db_path is None:
             # Prefer centralized application data location (%LOCALAPPDATA%\DocuTools\docutools.db)
             try:
@@ -156,6 +157,12 @@ class Database:
                 )
             """)
             conn.commit()
+        if getattr(self, "_mirror_app_history", False):
+            try:
+                from app.database.history import HistoryManager
+                HistoryManager().add_recent_file(p, file_type)
+            except Exception:
+                pass
 
     def get_recent_files(self, limit: int = 15, file_type: Optional[str] = None) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:
@@ -210,7 +217,25 @@ class Database:
                 initial_size, final_size, status, error_message, now
             ))
             conn.commit()
-            return cursor.lastrowid
+            row_id = cursor.lastrowid
+
+        if getattr(self, "_mirror_app_history", False):
+            try:
+                from app.database.history import HistoryManager
+                mapped_status = "completed" if status == "success" else status
+                HistoryManager().record_task(
+                    operation_type=action,
+                    source_file=input_summary or "-",
+                    output_file=output_file,
+                    original_size=initial_size or 0,
+                    output_size=final_size or 0,
+                    status=mapped_status,
+                    details=module,
+                )
+            except Exception:
+                pass
+
+        return row_id
 
     def get_history(self, limit: int = 50) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:

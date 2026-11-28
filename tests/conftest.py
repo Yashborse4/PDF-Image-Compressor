@@ -10,6 +10,9 @@ from __future__ import annotations
 import io
 import os
 import sys
+
+# Ensure headless Qt platform before any QApplication is instantiated during collection/runs.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from collections import namedtuple
 from pathlib import Path
 _ROOT = str(Path(__file__).resolve().parent.parent)

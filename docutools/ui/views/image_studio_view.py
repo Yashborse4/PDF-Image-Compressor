@@ -59,6 +59,7 @@ class ImageStudioView(QWidget):
         self.thread_pool = thread_pool
 
         self.current_image_path: Optional[str] = None
+        self._current_preview_pixmap: Optional[QPixmap] = None
         self.orig_width: int = 0
         self.orig_height: int = 0
         self.orig_aspect_ratio: float = 1.0
@@ -75,9 +76,9 @@ class ImageStudioView(QWidget):
         # Header Title
         header_row = QHBoxLayout()
         title_box = QVBoxLayout()
-        lbl_heading = QLabel("Image Studio")
+        lbl_heading = QLabel("Image Tools")
         lbl_heading.setProperty("class", "heading")
-        lbl_sub = QLabel("Resize, crop, and compress images with target-size binary search optimization.")
+        lbl_sub = QLabel("Resize, crop, or shrink photos to any exact file size (e.g. 50 KB or 100 KB).")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)
@@ -123,31 +124,37 @@ class ImageStudioView(QWidget):
         self.single_drop.files_dropped.connect(lambda files: self.load_image(files[0]))
         left_col.addWidget(self.single_drop)
 
-        # Preview Container
+        # Preview Container (allows picking a different photo cleanly too)
         self.preview_frame = QFrame()
         self.preview_frame.setProperty("class", "cardFrame")
         prev_lay = QVBoxLayout(self.preview_frame)
         self.lbl_preview = QLabel()
         self.lbl_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_preview.setMinimumSize(320, 280)
-        prev_lay.addWidget(self.lbl_preview)
+        self.lbl_preview.setMinimumSize(320, 260)
+        prev_lay.addWidget(self.lbl_preview, stretch=1)
 
+        prev_footer = QHBoxLayout()
         self.lbl_img_details = QLabel()
-        self.lbl_img_details.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_img_details.setStyleSheet("color: #9ca3af; font-size: 11px;")
-        prev_lay.addWidget(self.lbl_img_details)
+        self.lbl_img_details.setStyleSheet("color: #6e6e73; font-size: 11.5px;")
+        prev_footer.addWidget(self.lbl_img_details, stretch=1)
+
+        btn_change_img = QPushButton("📂 Change Photo...")
+        btn_change_img.clicked.connect(self._select_image_dialog)
+        prev_footer.addWidget(btn_change_img)
+        prev_lay.addLayout(prev_footer)
 
         self.preview_frame.hide()
         left_col.addWidget(self.preview_frame, stretch=1)
 
         # Before / After Stats Card
         self.single_stats_frame = QFrame()
-        self.single_stats_frame.setStyleSheet("background-color: #17181c; border-radius: 8px; padding: 10px;")
+        self.single_stats_frame.setProperty("class", "cardFrame")
         stat_lay = QHBoxLayout(self.single_stats_frame)
+        stat_lay.setContentsMargins(14, 10, 14, 10)
         self.lbl_single_orig = QLabel("Original: -")
         self.lbl_single_new = QLabel("Optimized: -")
         self.lbl_single_pct = QLabel("Savings: -")
-        self.lbl_single_pct.setStyleSheet("font-weight: bold; color: #22c55e;")
+        self.lbl_single_pct.setStyleSheet("font-weight: bold; color: #10b981;")
         stat_lay.addWidget(self.lbl_single_orig)
         stat_lay.addWidget(self.lbl_single_new)
         stat_lay.addWidget(self.lbl_single_pct)
@@ -157,6 +164,7 @@ class ImageStudioView(QWidget):
 
         # Right Column: Controls Panel
         scroll_controls = QScrollArea()
+        scroll_controls.setFrameShape(QFrame.Shape.NoFrame)
         scroll_controls.setWidgetResizable(True)
         scroll_controls.setFixedWidth(380)
         controls_widget = QWidget()
@@ -200,11 +208,11 @@ class ImageStudioView(QWidget):
         right_col.addWidget(grp_resize)
 
         # 2. Compression Mode: Target Size vs Quality
-        grp_comp = QGroupBox("2. Compression & Target File Size")
+        grp_comp = QGroupBox("2. Shrink File Size")
         lay_comp = QVBoxLayout(grp_comp)
         lay_comp.setSpacing(8)
 
-        self.radio_target_size = QRadioButton("Target Exact File Size (Iterative Optimizer)")
+        self.radio_target_size = QRadioButton("Shrink to Exact File Size (Best for upload limits)")
         self.radio_target_size.setChecked(True)
         self.radio_target_size.toggled.connect(self._toggle_compression_mode)
         lay_comp.addWidget(self.radio_target_size)
@@ -291,6 +299,8 @@ class ImageStudioView(QWidget):
         self.table_batch.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table_batch.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         self.table_batch.setColumnWidth(5, 44)
+        self.table_batch.verticalHeader().setVisible(False)
+        self.table_batch.verticalHeader().setDefaultSectionSize(38)
         layout.addWidget(self.table_batch, stretch=1)
 
         # Batch settings row
@@ -358,16 +368,28 @@ class ImageStudioView(QWidget):
 
         # Update preview pixmap
         px = QPixmap(file_path)
-        scaled = px.scaled(
-            self.lbl_preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-        )
-        self.lbl_preview.setPixmap(scaled)
+        self._current_preview_pixmap = px
+        self._refresh_preview_pixmap()
 
         self.lbl_img_details.setText(
             f"{info['file_name']} — {self.orig_width}×{self.orig_height} px | {info['format']} | {format_file_size(info['file_size'])}"
         )
         self.lbl_single_orig.setText(f"Original: {format_file_size(info['file_size'])}")
         self.db.add_recent_file(file_path, "image")
+
+    def _refresh_preview_pixmap(self) -> None:
+        if self._current_preview_pixmap and not self._current_preview_pixmap.isNull():
+            target_sz = self.lbl_preview.size()
+            w = max(target_sz.width(), 280)
+            h = max(target_sz.height(), 220)
+            scaled = self._current_preview_pixmap.scaled(
+                w, h, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+            self.lbl_preview.setPixmap(scaled)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._refresh_preview_pixmap()
 
     def _on_width_changed(self, new_width: int) -> None:
         if self.chk_aspect.isChecked() and self.orig_width > 0:
@@ -454,7 +476,16 @@ class ImageStudioView(QWidget):
         self.lbl_single_new.setText(f"Optimized: {format_file_size(stats['final_size'])}")
         self.lbl_single_pct.setText(f"Saved: {stats['savings_percent']:.1f}% ({format_file_size(stats['savings_bytes'])})")
         self.progress_card.complete_task("Image optimized and saved successfully.")
-        self.db.add_recent_file(stats["output_file"], "image")
+        out_file = stats["output_file"]
+        if Path(out_file).is_file():
+            px = QPixmap(out_file)
+            if not px.isNull():
+                self._current_preview_pixmap = px
+                self._refresh_preview_pixmap()
+                self.lbl_img_details.setText(
+                    f"✨ Output Preview: {Path(out_file).name} — {px.width()}×{px.height()} px | {format_file_size(stats['final_size'])}"
+                )
+        self.db.add_recent_file(out_file, "image")
         self.db.log_operation(
             "Image Studio", "Optimized Image",
             output_file=stats["output_file"],

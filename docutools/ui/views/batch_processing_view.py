@@ -44,11 +44,11 @@ class BatchProcessingView(QWidget):
     """Multi-file batch operation suite."""
 
     BATCH_OPERATIONS = [
-        "📉 Batch PDF Compression",
-        "🖼 Batch Image Target-Size Optimization (50/100/200 KB)",
-        "🔄 Batch PDF to Images (PNG)",
-        "📑 Batch Images to PDF",
-        "📝 Batch DOCX to PDF",
+        "📉 Shrink Many PDFs",
+        "🖼️ Shrink Many Photos (50 / 100 / 200 KB)",
+        "🔄 Turn PDFs Into PNG Pictures",
+        "📑 Turn Pictures Into PDFs",
+        "📝 Turn Word Docs Into PDF",
     ]
 
     def __init__(self, db: Database, thread_pool: QThreadPool, parent: Optional[QWidget] = None):
@@ -68,9 +68,9 @@ class BatchProcessingView(QWidget):
         # Header Title
         header_row = QHBoxLayout()
         title_box = QVBoxLayout()
-        lbl_heading = QLabel("Batch Processing Center")
+        lbl_heading = QLabel("Bulk Process Files")
         lbl_heading.setProperty("class", "heading")
-        lbl_sub = QLabel("Automate large-scale document and image workflows with non-blocking concurrency.")
+        lbl_sub = QLabel("Shrink or convert many PDFs, Word docs, or photos at once.")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)
@@ -125,6 +125,8 @@ class BatchProcessingView(QWidget):
         self.table_queue.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.table_queue.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         self.table_queue.setColumnWidth(5, 44)
+        self.table_queue.verticalHeader().setVisible(False)
+        self.table_queue.verticalHeader().setDefaultSectionSize(38)
         self.splitter.addWidget(self.table_queue)
 
         self.preview_widget = PDFPreviewWidget()
@@ -159,7 +161,7 @@ class BatchProcessingView(QWidget):
         self.btn_cancel.clicked.connect(self._cancel_batch)
         bot_lay.addWidget(self.btn_cancel)
 
-        self.btn_run = QPushButton("▶ Start Batch Execution")
+        self.btn_run = QPushButton("▶ Process All Files")
         self.btn_run.setProperty("class", "primaryButton")
         self.btn_run.setMinimumHeight(38)
         self.btn_run.clicked.connect(self._execute_batch)
@@ -170,9 +172,9 @@ class BatchProcessingView(QWidget):
 
     def _on_op_changed(self, index: int) -> None:
         if index == 0:  # PDF Compression
-            self.lbl_param1.setText("Level:")
+            self.lbl_param1.setText("Shrink Level:")
             self.combo_param1.clear()
-            self.combo_param1.addItems(["Low (High Quality)", "Medium (Balanced)", "High (Max Deflation)"])
+            self.combo_param1.addItems(["Light (Best Quality)", "Balanced (Recommended)", "Smallest Size"])
             self.combo_param1.setCurrentIndex(1)
             self.lbl_param1.show()
             self.combo_param1.show()
@@ -317,9 +319,14 @@ class BatchProcessingView(QWidget):
         self.db.log_operation("Batch Center", self.combo_op.currentText(), status="success")
         self._clear_queue()
         for res in results:
-            cand = res.get("file_path") if isinstance(res, dict) else (res if isinstance(res, str) else None)
-            if cand and str(cand).lower().endswith(".pdf") and Path(cand).is_file():
-                self.preview_widget.load_pdf(cand, is_output=True)
+            cand = None
+            if isinstance(res, dict):
+                cand = res.get("file_path") or res.get("output_file")
+            elif isinstance(res, list) and res:
+                cand = res[0]
+            elif isinstance(res, str):
+                cand = res
+            if cand and Path(cand).is_file() and self.preview_widget.load_file(cand, is_output=True):
                 self.preview_widget.show()
                 break
         QMessageBox.information(self, "Batch Complete", f"Batch execution completed for {len(results)} items.")

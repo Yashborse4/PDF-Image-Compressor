@@ -24,15 +24,8 @@ class ProgressCard(QFrame):
 
     def __init__(self, title: str = "Processing Task...", parent: Optional[QWidget] = None):
         super().__init__(parent)
+        self.setObjectName("progressCard")
         self.setProperty("class", "cardFrame")
-        self.setStyleSheet("""
-            QFrame {
-                background-color: #1e222b;
-                border: 1px solid #3b82f6;
-                border-radius: 8px;
-                padding: 10px;
-            }
-        """)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 10, 12, 10)
@@ -98,9 +91,13 @@ class ProgressCard(QFrame):
         self.lbl_status.setText(f"Error: {error_message}")
         self.setStyleSheet("""
             QFrame {
-                background-color: #2b1e1e;
+                background-color: rgba(239, 68, 68, 0.14);
                 border: 1px solid #ef4444;
-                border-radius: 8px;
-                padding: 10px;
+                border-radius: 10px;
             }
         """)
+
+    # Compatibility aliases
+    start_operation = start_task
+    set_success = complete_task
+    set_error = fail_task

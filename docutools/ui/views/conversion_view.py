@@ -67,9 +67,9 @@ class ConversionView(QWidget):
         # Header Title
         header_row = QHBoxLayout()
         title_box = QVBoxLayout()
-        lbl_heading = QLabel("Conversion Center")
+        lbl_heading = QLabel("Convert Files")
         lbl_heading.setProperty("class", "heading")
-        lbl_sub = QLabel("Convert seamlessly between PDF, DOCX, and high-resolution images.")
+        lbl_sub = QLabel("Turn PDFs into photos, combine photos into a PDF, or convert Word files.")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)
@@ -86,7 +86,7 @@ class ConversionView(QWidget):
         mode_frame.setProperty("class", "cardFrame")
         mode_layout = QHBoxLayout(mode_frame)
         mode_layout.setContentsMargins(10, 8, 10, 8)
-        mode_layout.addWidget(QLabel("Conversion Pipeline:"))
+        mode_layout.addWidget(QLabel("Convert:"))
 
         self.combo_mode = QComboBox()
         for mode_title, _, _ in self.CONVERSION_MODES:
@@ -94,7 +94,7 @@ class ConversionView(QWidget):
         self.combo_mode.currentIndexChanged.connect(self._on_mode_changed)
         mode_layout.addWidget(self.combo_mode)
 
-        mode_layout.addWidget(QLabel("Target Format:"))
+        mode_layout.addWidget(QLabel("Format:"))
         self.combo_target_fmt = QComboBox()
         mode_layout.addWidget(self.combo_target_fmt)
 
@@ -104,7 +104,7 @@ class ConversionView(QWidget):
         # Drop Zone
         self.drop_zone = DropZone(
             title="Drop files here to convert",
-            subtitle="Queue documents or images for one-click background conversion",
+            subtitle="Drop PDFs, Word (.docx), or images — then click Convert All below",
             file_filter="All Supported Files (*.pdf *.docx *.png *.jpg *.jpeg *.webp *.bmp *.tiff)",
             multi_select=True
         )
@@ -118,6 +118,8 @@ class ConversionView(QWidget):
         self.table_queue.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table_queue.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         self.table_queue.setColumnWidth(5, 44)
+        self.table_queue.verticalHeader().setVisible(False)
+        self.table_queue.verticalHeader().setDefaultSectionSize(38)
         self.splitter.addWidget(self.table_queue)
 
         self.preview_widget = PDFPreviewWidget()
@@ -155,6 +157,19 @@ class ConversionView(QWidget):
         main_layout.addWidget(bottom_frame)
 
         self._on_mode_changed(0)
+
+    def switch_to_mode(self, mode_key: str) -> None:
+        """Select a preset conversion mode by key."""
+        mode_map = {
+            "pdf2img": 0,
+            "img2pdf": 1,
+            "docx2pdf": 2,
+            "pdf2txt": 3,
+            "img_fmt": 4,
+        }
+        idx = mode_map.get(mode_key.lower())
+        if idx is not None:
+            self.combo_mode.setCurrentIndex(idx)
 
     def _on_mode_changed(self, index: int) -> None:
         _, _, targets = self.CONVERSION_MODES[index]
@@ -292,8 +307,8 @@ class ConversionView(QWidget):
         self.db.log_operation("Conversion Center", "Batch Conversion", status="success")
         self._clear_queue()
         for res in all_results:
-            if isinstance(res, str) and res.lower().endswith(".pdf") and Path(res).is_file():
-                self.preview_widget.load_pdf(res, is_output=True)
+            cand = res[0] if isinstance(res, list) and res else (res if isinstance(res, str) else None)
+            if cand and Path(cand).is_file() and self.preview_widget.load_file(cand, is_output=True):
                 self.preview_widget.show()
                 break
         QMessageBox.information(

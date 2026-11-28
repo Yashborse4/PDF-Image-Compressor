@@ -23,6 +23,13 @@ from app.ui.theme import apply_theme
 
 def main() -> int:
     """Initialize application runtime, services, and launch GUI."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DocuTools.DesktopSuite.1.0")
+        except Exception:
+            pass
+
     # 1. Setup structured logging
     logger = setup_logging()
     logger.info("Starting %s v%s...", APP_NAME, APP_VERSION)

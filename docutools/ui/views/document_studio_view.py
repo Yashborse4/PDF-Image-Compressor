@@ -71,9 +71,9 @@ class DocumentStudioView(QWidget):
         # Header Title
         header_row = QHBoxLayout()
         title_box = QVBoxLayout()
-        lbl_heading = QLabel("Document Studio")
+        lbl_heading = QLabel("Word Editor")
         lbl_heading.setProperty("class", "heading")
-        lbl_sub = QLabel("Create and edit Word DOCX documents with rich styling, tables, and vector PDF export.")
+        lbl_sub = QLabel("Write or edit Word (.docx) documents, and save them as Word or PDF.")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)

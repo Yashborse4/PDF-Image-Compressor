@@ -95,10 +95,47 @@ class TestPhase1UI:
         win._on_search_submitted()
         assert win.stack.currentWidget() == win.pages["pdf_tools"]
 
-        # Test theme toggle
+        # Test plain-English search queries
+        win.search_bar.setText("shrink")
+        win._on_search_submitted()
+        assert win.stack.currentWidget() == win.pages["pdf_tools"]
+        assert win.pdf_tools_view.tabs.currentIndex() == 3
+
+        # Test theme toggle (keeps dark -> light -> initial roundtrip clean)
         initial_theme = win.settings.get("theme")
         win._toggle_theme()
         toggled_theme = win.settings.get("theme")
         assert initial_theme != toggled_theme
+        win._toggle_theme()
+
+        # Test settings live propagation into PDF preset & image quality
+        win._on_setting_changed("pdf_compression_preset", "high")
+        assert win.pdf_tools_view.combo_compress_level.currentIndex() == 1
+        assert win.pdf_tools_view.combo_compress_profile.currentIndex() == 1
+        win._on_setting_changed("image_compression_quality", 65)
+        assert win.image_tools_view.slider_quality.value() == 65
 
         win.close()
+
+    def test_dashboard_smart_routing_and_filters(self, qapp, tmp_path):
+        pdf_a = tmp_path / "sample.pdf"
+        pdf_a.write_bytes(b"%PDF-1.4\n%%EOF\n")
+        dash = DashboardView()
+
+        # Category filter toggles visible cards cleanly
+        dash._apply_category_filter("pdf")
+        pdf_visible = [card for tags, card in dash._tool_cards if not card.isHidden()]
+        assert len(pdf_visible) >= 6
+
+        dash._apply_category_filter("word")
+        word_visible = [card for tags, card in dash._tool_cards if not card.isHidden()]
+        assert len(word_visible) >= 2
+
+        # Single PDF drop displays 1-click quick action bar rather than trapping user
+        routed = []
+        dash.route_files_requested.connect(lambda files, tgt: routed.append((files, tgt)))
+        dash._handle_files_dropped([str(pdf_a)])
+        assert dash.quick_route_bar.isHidden() is False
+        dash._route_pending_pdfs("pdf_tools:remove")
+        assert routed == [([str(pdf_a)], "pdf_tools:remove")]
+        dash.close()

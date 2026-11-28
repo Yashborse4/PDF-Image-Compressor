@@ -33,6 +33,8 @@ def test_no_version_strings_in_ui():
 
 
 def test_sidebar_toggle_icon_exists():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
 
