@@ -18,6 +18,7 @@ from PySide6.QtPrintSupport import QPrinter
 
 from docutools.core.docx_engine import DocxEngine
 from docutools.core.validator import validate_file
+from docutools.core.video_engine import VideoEngine
 
 
 class ConversionEngine:
@@ -213,3 +214,18 @@ class ConversionEngine:
             img.save(str(out_p), format=fmt, **save_kwargs)
 
         return str(out_p)
+
+    @staticmethod
+    def convert_video_format(
+        input_video_path: str | Path,
+        output_format: str,
+        output_dir: Optional[str | Path] = None,
+        progress_callback: Optional[Callable[[int, str], None]] = None,
+    ) -> str:
+        """Convert a video file (WebM, MP4, MKV, AVI, MOV, GIF, MP3, WAV) via VideoEngine."""
+        return VideoEngine.convert_video(
+            input_video_path=input_video_path,
+            output_format=output_format,
+            output_dir=output_dir,
+            progress_callback=progress_callback,
+        )

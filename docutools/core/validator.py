@@ -11,6 +11,9 @@ from typing import Tuple
 SUPPORTED_PDF_EXTENSIONS = {".pdf"}
 SUPPORTED_DOCX_EXTENSIONS = {".docx", ".doc"}
 SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".gif"}
+SUPPORTED_VIDEO_EXTENSIONS = {
+    ".mp4", ".webm", ".mkv", ".avi", ".mov", ".flv", ".wmv", ".m4v", ".ts", ".3gp", ".ogv"
+}
 
 
 def format_file_size(size_bytes: int | float) -> str:
@@ -49,8 +52,16 @@ def validate_file(file_path: str | Path, expected_type: str | None = None) -> Tu
     elif expected_type == "image":
         if suffix not in SUPPORTED_IMAGE_EXTENSIONS:
             return False, f"Expected an image file, got {suffix}"
+    elif expected_type == "video":
+        if suffix not in SUPPORTED_VIDEO_EXTENSIONS:
+            return False, f"Expected a video file, got {suffix}"
     else:
-        all_supported = SUPPORTED_PDF_EXTENSIONS | SUPPORTED_DOCX_EXTENSIONS | SUPPORTED_IMAGE_EXTENSIONS
+        all_supported = (
+            SUPPORTED_PDF_EXTENSIONS
+            | SUPPORTED_DOCX_EXTENSIONS
+            | SUPPORTED_IMAGE_EXTENSIONS
+            | SUPPORTED_VIDEO_EXTENSIONS
+        )
         if suffix not in all_supported:
             return False, f"Unsupported file type: {suffix}"
 
@@ -66,4 +77,6 @@ def get_file_type(file_path: str | Path) -> str:
         return "docx"
     if suffix in SUPPORTED_IMAGE_EXTENSIONS:
         return "image"
+    if suffix in SUPPORTED_VIDEO_EXTENSIONS:
+        return "video"
     return "other"

@@ -42,7 +42,8 @@ All business logic in `docutools/core/` is UI-independent and testable headless:
   - `docutools/core/pdf/security.py` — Encryption, decryption, and encryption inspection.
   - `docutools/core/pdf/editing.py` — Annotations, watermarks, text search, redaction, and page content insertion.
   - `docutools/core/pdf/signing_service.py` — Digital signing, certificate generation, signature verification, and stripping.
-- `docutools/core/conversion_engine.py` — Format conversion (PDF <-> Word/Images/etc.).
+- `docutools/core/conversion_engine.py` — Format conversion (PDF <-> Word/Images/Video facade).
+- `docutools/core/video_engine.py` — FFmpeg-backed video transcoding (WebM, MP4, MKV, AVI, MOV, GIF, MP3, WAV).
 - `docutools/core/image_engine.py` — Image resizing, format conversion, and optimization.
 - `docutools/core/ocr_engine.py` — Tesseract OCR extraction.
 - `docutools/core/validator.py` — Extension validation, file type classification, and size formatting.

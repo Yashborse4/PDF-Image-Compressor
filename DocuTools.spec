@@ -27,6 +27,10 @@ try:
     datas += collect_data_files("pyhanko")
 except Exception:
     pass
+try:
+    datas += collect_data_files("imageio_ffmpeg")
+except Exception:
+    pass
 
 hidden_imports = [
     "main",
@@ -77,6 +81,7 @@ hidden_imports = [
     "docx",
     "jinja2",
     "sqlite3",
+    "imageio_ffmpeg",
 ]
 
 hidden_imports += collect_submodules("docutools")

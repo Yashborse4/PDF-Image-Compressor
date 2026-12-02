@@ -49,6 +49,7 @@ class ConversionView(QWidget):
         ("DOCX to PDF", "docx", ["PDF"]),
         ("PDF to Text", "pdf", ["TXT"]),
         ("Image Format Converter", "image", ["PNG", "JPEG", "WEBP", "BMP", "TIFF"]),
+        ("Video Format Converter", "video", ["WEBM", "MP4", "MKV", "AVI", "MOV", "GIF", "MP3", "WAV"]),
     ]
 
     def __init__(self, db: Database, thread_pool: QThreadPool, parent: Optional[QWidget] = None):
@@ -69,7 +70,7 @@ class ConversionView(QWidget):
         title_box = QVBoxLayout()
         lbl_heading = QLabel("Convert Files")
         lbl_heading.setProperty("class", "heading")
-        lbl_sub = QLabel("Turn PDFs into photos, combine photos into a PDF, or convert Word files.")
+        lbl_sub = QLabel("Convert PDFs, Word files, images, or videos (WebM, MP4, MKV, AVI, MOV, GIF, MP3, WAV).")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)
@@ -104,8 +105,8 @@ class ConversionView(QWidget):
         # Drop Zone
         self.drop_zone = DropZone(
             title="Drop files here to convert",
-            subtitle="Drop PDFs, Word (.docx), or images — then click Convert All below",
-            file_filter="All Supported Files (*.pdf *.docx *.png *.jpg *.jpeg *.webp *.bmp *.tiff)",
+            subtitle="Drop PDFs, Word (.docx), images, or videos (.webm, .mp4, .mkv, .avi, .mov) — then click Convert All below",
+            file_filter="All Supported Files (*.pdf *.docx *.png *.jpg *.jpeg *.webp *.bmp *.tiff *.mp4 *.webm *.mkv *.avi *.mov *.flv *.wmv *.m4v)",
             multi_select=True
         )
         self.drop_zone.files_dropped.connect(self._add_files_to_queue)
@@ -166,6 +167,8 @@ class ConversionView(QWidget):
             "docx2pdf": 2,
             "pdf2txt": 3,
             "img_fmt": 4,
+            "video": 5,
+            "video_fmt": 5,
         }
         idx = mode_map.get(mode_key.lower())
         if idx is not None:
@@ -279,10 +282,22 @@ class ConversionView(QWidget):
                 return ConversionEngine.pdf_to_text(p, out_p)
             elif mode_idx == 4:  # Image Format Converter
                 return ConversionEngine.convert_image_format(p, target_fmt, out_dir)
+            elif mode_idx == 5:  # Video Format Converter
+                return ConversionEngine.convert_video_format(p, target_fmt, out_dir, progress_cb)
             return None
 
         batch_worker = BatchWorker(list(self.queue_files), process_item_fn)
+        batch_worker.signals.item_started.connect(
+            lambda idx, name: self.progress_card.update_progress(
+                int((idx / max(len(self.queue_files), 1)) * 100),
+                f"Converting {Path(name).name}...",
+            )
+        )
+        batch_worker.signals.item_progress.connect(
+            lambda idx, pct, msg: self.progress_card.update_progress(pct, msg)
+        )
         batch_worker.signals.item_finished.connect(self._on_batch_item_finished)
+        batch_worker.signals.item_error.connect(self._on_batch_item_error)
         batch_worker.signals.all_finished.connect(self._on_batch_all_finished)
         self.thread_pool.start(batch_worker)
 
@@ -290,6 +305,13 @@ class ConversionView(QWidget):
         if row < self.table_queue.rowCount():
             item_status = QTableWidgetItem("Converted")
             item_status.setForeground(Qt.GlobalColor.green)
+            self.table_queue.setItem(row, 4, item_status)
+
+    def _on_batch_item_error(self, row: int, error_msg: str, _tb: str) -> None:
+        if row < self.table_queue.rowCount():
+            item_status = QTableWidgetItem("Failed")
+            item_status.setToolTip(error_msg)
+            item_status.setForeground(Qt.GlobalColor.red)
             self.table_queue.setItem(row, 4, item_status)
 
     def _on_single_conversion_done(self, op_name: str, out_file: str) -> None:
@@ -303,18 +325,35 @@ class ConversionView(QWidget):
         QMessageBox.information(self, "Conversion Complete", f"Successfully converted and saved to:\n{out_file}")
 
     def _on_batch_all_finished(self, all_results: List[Any]) -> None:
-        self.progress_card.complete_task(f"All {len(all_results)} files converted!")
+        errors = [r for r in all_results if isinstance(r, dict) and r.get("status") == "failed"]
+        succeeded = len(all_results) - len(errors)
+
+        if errors and succeeded == 0:
+            first_err = errors[0].get("error", "Unknown error")
+            self.progress_card.fail_task(f"Conversion failed: {first_err}")
+            self.db.log_operation("Conversion Center", "Batch Conversion", status="error", error_message=first_err)
+            QMessageBox.critical(self, "Conversion Failed", f"All {len(errors)} file(s) failed to convert:\n{first_err}")
+            return
+
+        self.progress_card.complete_task(f"Converted {succeeded}/{len(all_results)} files!")
         self.db.log_operation("Conversion Center", "Batch Conversion", status="success")
-        self._clear_queue()
+        if not errors:
+            self._clear_queue()
         for res in all_results:
             cand = res[0] if isinstance(res, list) and res else (res if isinstance(res, str) else None)
             if cand and Path(cand).is_file() and self.preview_widget.load_file(cand, is_output=True):
                 self.preview_widget.show()
                 break
-        QMessageBox.information(
-            self, "Conversion Complete",
-            f"Successfully converted all {len(all_results)} files to:\n{self.txt_output_dir.text()}"
-        )
+        if errors:
+            QMessageBox.warning(
+                self, "Conversion Partially Complete",
+                f"Converted {succeeded} file(s), but {len(errors)} failed.\nFirst error: {errors[0].get('error', '')}"
+            )
+        else:
+            QMessageBox.information(
+                self, "Conversion Complete",
+                f"Successfully converted all {len(all_results)} files to:\n{self.txt_output_dir.text()}"
+            )
 
     def _on_worker_error(self, title: str, error_msg: str) -> None:
         self.progress_card.fail_task(error_msg)
