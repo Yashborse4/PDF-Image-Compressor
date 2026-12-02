@@ -138,18 +138,22 @@ class DocuToolsMainWindow(QMainWindow):
 
         # 3. Document Editor (Word-style DOCX & rich text)
         self.doc_editor_view = DocumentStudioView(self.legacy_db, self.thread_pool, self)
+        self.doc_editor_view.set_embedded_mode(True)
         self._add_page("doc_editor", self.doc_editor_view)
 
         # 4. Image Tools (Image Studio)
         self.image_tools_view = ImageStudioView(self.legacy_db, self.thread_pool, self)
+        self.image_tools_view.set_embedded_mode(True)
         self._add_page("image_tools", self.image_tools_view)
 
         # 5. File Converter
         self.converter_view = ConversionView(self.legacy_db, self.thread_pool, self)
+        self.converter_view.set_embedded_mode(True)
         self._add_page("converter", self.converter_view)
 
         # 6. Batch Processing Queue
         self.batch_view = BatchProcessingView(self.legacy_db, self.thread_pool, self)
+        self.batch_view.set_embedded_mode(True)
         self._add_page("batch", self.batch_view)
 
         # 7. Processing History

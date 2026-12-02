@@ -34,14 +34,14 @@ class HistoryView(QWidget):
         self.history_mgr = HistoryManager()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(16)
+        layout.setContentsMargins(24, 18, 24, 20)
+        layout.setSpacing(12)
 
-        # Header
+        # Action row
         header_layout = QHBoxLayout()
-        title = QLabel("Processing History")
-        title.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
-        header_layout.addWidget(title)
+        sub_lbl = QLabel("Recent tasks and file storage savings saved on this computer.")
+        sub_lbl.setProperty("class", "subheading")
+        header_layout.addWidget(sub_lbl)
         header_layout.addStretch()
 
         refresh_btn = QPushButton("Refresh")
@@ -78,6 +78,7 @@ class HistoryView(QWidget):
         self.table.verticalHeader().setDefaultSectionSize(38)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setShowGrid(False)
 
         layout.addWidget(self.table)
         self.refresh_history()

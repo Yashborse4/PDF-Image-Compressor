@@ -62,11 +62,13 @@ class BatchProcessingView(QWidget):
 
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(20, 20, 20, 20)
-        main_layout.setSpacing(14)
+        main_layout.setContentsMargins(20, 14, 20, 16)
+        main_layout.setSpacing(10)
 
-        # Header Title
-        header_row = QHBoxLayout()
+        # Header Title (hidden when embedded in DocuToolsMainWindow)
+        self.header_widget = QWidget()
+        header_row = QHBoxLayout(self.header_widget)
+        header_row.setContentsMargins(0, 0, 0, 0)
         title_box = QVBoxLayout()
         lbl_heading = QLabel("Bulk Process Files")
         lbl_heading.setProperty("class", "heading")
@@ -76,7 +78,7 @@ class BatchProcessingView(QWidget):
         title_box.addWidget(lbl_sub)
         header_row.addLayout(title_box)
         header_row.addStretch()
-        main_layout.addLayout(header_row)
+        main_layout.addWidget(self.header_widget)
 
         # Progress Card
         self.progress_card = ProgressCard()
@@ -110,9 +112,10 @@ class BatchProcessingView(QWidget):
         # Drop Zone
         self.drop_zone = DropZone(
             title="Drop multiple files to queue for batch processing",
-            subtitle="Queue any number of PDFs, DOCX, or images",
+            subtitle="Queue any number of PDFs, Word (.docx), or images",
             file_filter="All Supported Files (*.pdf *.docx *.png *.jpg *.jpeg *.webp *.bmp *.tiff)",
-            multi_select=True
+            multi_select=True,
+            compact=True,
         )
         self.drop_zone.files_dropped.connect(self._add_files)
         main_layout.addWidget(self.drop_zone)
@@ -127,6 +130,9 @@ class BatchProcessingView(QWidget):
         self.table_queue.setColumnWidth(5, 44)
         self.table_queue.verticalHeader().setVisible(False)
         self.table_queue.verticalHeader().setDefaultSectionSize(38)
+        self.table_queue.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table_queue.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table_queue.setShowGrid(False)
         self.splitter.addWidget(self.table_queue)
 
         self.preview_widget = PDFPreviewWidget()
@@ -169,6 +175,10 @@ class BatchProcessingView(QWidget):
 
         main_layout.addWidget(bottom_frame)
         self._on_op_changed(0)
+
+    def set_embedded_mode(self, embedded: bool = True) -> None:
+        """Hide duplicate page title when hosted inside DocuToolsMainWindow."""
+        self.header_widget.setVisible(not embedded)
 
     def _on_op_changed(self, index: int) -> None:
         if index == 0:  # PDF Compression

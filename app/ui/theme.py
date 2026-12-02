@@ -288,11 +288,11 @@ def generate_qss(mode: ThemeMode = "dark") -> str:
 
     /* GroupBoxes */
     QGroupBox {{
-        background-color: {c["bg_well"]};
+        background-color: transparent;
         border: 1px solid {c["border"]};
         border-radius: 10px;
-        margin-top: 14px;
-        padding: 12px 10px 10px 10px;
+        margin-top: 12px;
+        padding: 12px 12px 10px 12px;
         font-weight: 600;
         color: {c["text_secondary"]};
     }}
@@ -302,8 +302,24 @@ def generate_qss(mode: ThemeMode = "dark") -> str:
         subcontrol-position: top left;
         left: 12px;
         padding: 0 6px;
-        color: {c["text_secondary"]};
+        color: {c["text_muted"]};
+        font-size: 11.5px;
         background-color: transparent;
+    }}
+
+    /* Toolbars */
+    QToolBar {{
+        background-color: {c["bg_header"]};
+        border: none;
+        border-bottom: 1px solid {c["border"]};
+        padding: 4px 10px;
+        spacing: 6px;
+    }}
+
+    QToolBar::separator {{
+        background-color: {c["border"]};
+        width: 1px;
+        margin: 4px 6px;
     }}
 
     /* Splitter Handle */
@@ -509,6 +525,11 @@ def generate_qss(mode: ThemeMode = "dark") -> str:
         gridline-color: {c["border"]};
         selection-background-color: {c["accent_subtle"]};
         selection-color: {c["text_primary"]};
+    }}
+
+    QTableWidget::item, QTableView::item {{
+        padding: 4px 8px;
+        border-bottom: 1px solid {c["border"]};
     }}
 
     QHeaderView::section {{

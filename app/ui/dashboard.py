@@ -80,7 +80,7 @@ class DashboardView(QWidget):
             "converter",
         ),
         (
-            {"popular", "video"},
+            {"video"},
             "Video & WebM Converter",
             "Convert WebM, MP4, MKV, AVI, MOV videos — or turn clips into GIF or MP3.",
             "fa5s.film",
@@ -163,8 +163,8 @@ class DashboardView(QWidget):
 
         content = QWidget()
         self.layout = QVBoxLayout(content)
-        self.layout.setContentsMargins(28, 22, 28, 24)
-        self.layout.setSpacing(18)
+        self.layout.setContentsMargins(24, 18, 24, 20)
+        self.layout.setSpacing(14)
 
         self._build_header()
         self._build_drop_zone()
@@ -181,16 +181,14 @@ class DashboardView(QWidget):
 
     def _build_header(self) -> None:
         header_layout = QVBoxLayout()
-        header_layout.setSpacing(5)
+        header_layout.setSpacing(3)
 
         title = QLabel("What would you like to do?")
-        title.setFont(QFont("Segoe UI Variable Display", 23, QFont.Weight.Bold))
+        title.setFont(QFont("Segoe UI Variable Display", 20, QFont.Weight.Bold))
         header_layout.addWidget(title)
 
-        subtitle = QLabel(
-            "Drop any file below, or choose a task — 100% private and works completely offline."
-        )
-        subtitle.setStyleSheet("color: #6e6e73; font-size: 13.5px;")
+        subtitle = QLabel("Drop any file below or pick a tool to get started.")
+        subtitle.setStyleSheet("color: #6e6e73; font-size: 13px;")
         subtitle.setWordWrap(True)
         header_layout.addWidget(subtitle)
 
@@ -329,6 +327,7 @@ class DashboardView(QWidget):
         self.recent_table.setMaximumHeight(220)
         self.recent_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.recent_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.recent_table.setShowGrid(False)
         self.layout.addWidget(self.recent_table)
 
         # Calm Summary Stats row tucked unobtrusively below workspace tasks

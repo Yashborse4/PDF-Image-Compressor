@@ -38,16 +38,8 @@ class SettingsView(QWidget):
         self.settings = Settings.get_instance()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(18)
-
-        title = QLabel("Settings & Preferences")
-        title.setFont(QFont("Segoe UI Variable Display", 19, QFont.Weight.Bold))
-        layout.addWidget(title)
-
-        sub = QLabel("Changes take effect right away across the entire app.")
-        sub.setProperty("class", "subheading")
-        layout.addWidget(sub)
+        layout.setContentsMargins(24, 18, 24, 20)
+        layout.setSpacing(14)
 
         # Settings Form Card
         form_card = QFrame()

@@ -34,14 +34,14 @@ class ProgressCard(QFrame):
         # Header row
         header = QHBoxLayout()
         self.lbl_title = QLabel(title)
-        self.lbl_title.setStyleSheet("font-weight: 600; font-size: 13px; color: #93c5fd;")
+        self.lbl_title.setStyleSheet("font-weight: 600; font-size: 13px; color: #007aff;")
         header.addWidget(self.lbl_title)
 
         header.addStretch()
 
         self.btn_cancel = QPushButton("✕")
         self.btn_cancel.setFixedSize(22, 22)
-        self.btn_cancel.setToolTip("Cancel task")
+        self.btn_cancel.setToolTip("Dismiss / Cancel")
         self.btn_cancel.setStyleSheet("""
             QPushButton {
                 background: transparent;
@@ -55,7 +55,7 @@ class ProgressCard(QFrame):
                 color: #ffffff;
             }
         """)
-        self.btn_cancel.clicked.connect(self.cancelled.emit)
+        self.btn_cancel.clicked.connect(self._on_cancel_clicked)
         header.addWidget(self.btn_cancel)
         layout.addLayout(header)
 
@@ -67,14 +67,20 @@ class ProgressCard(QFrame):
 
         # Status text row
         self.lbl_status = QLabel("Initializing...")
-        self.lbl_status.setStyleSheet("font-size: 11px; color: #9ca3af;")
+        self.lbl_status.setStyleSheet("font-size: 11.5px; color: #6e6e73;")
         layout.addWidget(self.lbl_status)
 
         self.hide()
 
+    def _on_cancel_clicked(self) -> None:
+        self.cancelled.emit()
+        self.hide()
+
     def start_task(self, title: str) -> None:
+        self.setStyleSheet("")
         self.lbl_title.setText(title)
         self.lbl_status.setText("Working...")
+        self.lbl_status.setStyleSheet("font-size: 11.5px; color: #6e6e73;")
         self.progress_bar.setValue(0)
         self.show()
 
@@ -84,14 +90,17 @@ class ProgressCard(QFrame):
             self.lbl_status.setText(message)
 
     def complete_task(self, message: str = "Completed successfully!") -> None:
+        self.setStyleSheet("")
         self.progress_bar.setValue(100)
         self.lbl_status.setText(message)
+        self.lbl_status.setStyleSheet("font-size: 11.5px; color: #10b981; font-weight: 600;")
 
     def fail_task(self, error_message: str) -> None:
         self.lbl_status.setText(f"Error: {error_message}")
+        self.lbl_status.setStyleSheet("font-size: 11.5px; color: #ef4444; font-weight: 600;")
         self.setStyleSheet("""
-            QFrame {
-                background-color: rgba(239, 68, 68, 0.14);
+            QFrame#progressCard {
+                background-color: rgba(239, 68, 68, 0.12);
                 border: 1px solid #ef4444;
                 border-radius: 10px;
             }

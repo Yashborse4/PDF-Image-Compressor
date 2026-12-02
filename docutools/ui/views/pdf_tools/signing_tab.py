@@ -45,17 +45,19 @@ class SigningTabMixin:
         inner = QWidget()
         layout = QVBoxLayout(inner)
         layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(18)
+        layout.setSpacing(16)
+        layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         # ── SECTION 1: SIGN ──────────────────────────────────────────────────
         sign_card = QFrame()
         sign_card.setObjectName("paneSign")
+        sign_card.setMaximumWidth(880)
         sign_layout = QVBoxLayout(sign_card)
-        sign_layout.setContentsMargins(22, 18, 22, 18)
-        sign_layout.setSpacing(12)
+        sign_layout.setContentsMargins(20, 16, 20, 16)
+        sign_layout.setSpacing(10)
 
         lbl_sign_title = QLabel("✍️  Sign & Export a Verified PDF")
-        lbl_sign_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        lbl_sign_title.setStyleSheet("font-size: 15.5px; font-weight: 700;")
         sign_layout.addWidget(lbl_sign_title)
 
         lbl_sign_hint = QLabel("Drop any PDF below and save a signed, verified copy right away — no setup or certificate needed.")
@@ -65,9 +67,10 @@ class SigningTabMixin:
 
         self.sign_drop_zone = DropZone(
             title="Drop PDF here to Sign & Export Verified PDF",
-            subtitle="Signs automatically as soon as you drop a PDF — or browse below",
+            subtitle="Signs automatically on drop — or pick a file below",
             file_filter="PDF Documents (*.pdf)",
             multi_select=False,
+            compact=True,
         )
         self.sign_drop_zone.files_dropped.connect(self._on_sign_file_dropped)
         sign_layout.addWidget(self.sign_drop_zone)
@@ -136,6 +139,7 @@ class SigningTabMixin:
         # ── SECTION 2: VERIFY ────────────────────────────────────────────────
         verify_card = QFrame()
         verify_card.setObjectName("paneVerify")
+        verify_card.setMaximumWidth(880)
         verify_layout = QVBoxLayout(verify_card)
         verify_layout.setContentsMargins(22, 18, 22, 18)
         verify_layout.setSpacing(12)
@@ -182,6 +186,9 @@ class SigningTabMixin:
         self.table_tab_signatures.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table_tab_signatures.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.table_tab_signatures.verticalHeader().setVisible(False)
+        self.table_tab_signatures.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table_tab_signatures.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table_tab_signatures.setShowGrid(False)
         self.table_tab_signatures.setMinimumHeight(110)
         self.table_tab_signatures.setMaximumHeight(160)
         verify_layout.addWidget(self.table_tab_signatures)

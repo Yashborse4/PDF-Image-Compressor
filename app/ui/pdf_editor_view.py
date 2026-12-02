@@ -61,21 +61,8 @@ class AdvancedPdfEditorView(QWidget):
         empty_layout.setContentsMargins(28, 24, 28, 24)
         empty_layout.setSpacing(16)
 
-        header = QVBoxLayout()
-        header.setSpacing(4)
-        t_label = QLabel("Advanced PDF Editor")
-        t_label.setFont(QFont("Segoe UI", 18, QFont.Weight.Bold))
-        header.addWidget(t_label)
-
-        sub_label = QLabel(
-            "Select existing text on any PDF page to edit it in place, modify images, add highlights, and sign."
-        )
-        sub_label.setStyleSheet("color: #9ca3af; font-size: 13px;")
-        header.addWidget(sub_label)
-        empty_layout.addLayout(header)
-
         self.drop_area = FileDropArea(
-            prompt_text="Drag & drop a PDF document here to open in editor",
+            prompt_text="Drop a PDF document here to open in editor",
             accepted_extensions={".pdf"},
         )
         self.drop_area.files_dropped.connect(self._on_files_dropped)
@@ -85,6 +72,7 @@ class AdvancedPdfEditorView(QWidget):
         choose_btn = QPushButton("Open PDF File...")
         choose_btn.setProperty("variant", "accent")
         choose_btn.clicked.connect(self._browse_pdf)
+        choose_row.addStretch()
         choose_row.addWidget(choose_btn)
         choose_row.addStretch()
         empty_layout.addLayout(choose_row)
@@ -95,8 +83,7 @@ class AdvancedPdfEditorView(QWidget):
 
     def _build_toolbar(self) -> None:
         self.toolbar = QToolBar("PDF Editor Controls")
-        self.toolbar.setIconSize(QSize(18, 18))
-        self.toolbar.setStyleSheet("QToolBar { border-bottom: 1px solid #383842; padding: 4px; }")
+        self.toolbar.setIconSize(QSize(17, 17))
 
         # Open
         open_action = QAction(qta.icon("fa5s.folder-open", color="#9ca3af"), "Open PDF", self)

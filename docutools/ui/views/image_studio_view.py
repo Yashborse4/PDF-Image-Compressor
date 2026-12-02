@@ -70,19 +70,21 @@ class ImageStudioView(QWidget):
 
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(18, 18, 18, 18)
-        main_layout.setSpacing(12)
+        main_layout.setContentsMargins(20, 14, 20, 16)
+        main_layout.setSpacing(10)
 
-        # Header Title
+        # Header Title (title hidden when embedded inside DocuToolsMainWindow)
         header_row = QHBoxLayout()
-        title_box = QVBoxLayout()
+        self.title_box_widget = QWidget()
+        title_box = QVBoxLayout(self.title_box_widget)
+        title_box.setContentsMargins(0, 0, 0, 0)
         lbl_heading = QLabel("Image Tools")
         lbl_heading.setProperty("class", "heading")
         lbl_sub = QLabel("Resize, crop, or shrink photos to any exact file size (e.g. 50 KB or 100 KB).")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)
-        header_row.addLayout(title_box)
+        header_row.addWidget(self.title_box_widget)
         header_row.addStretch()
 
         self.btn_open_img = QPushButton("📂 Open Image...")
@@ -106,6 +108,10 @@ class ImageStudioView(QWidget):
 
         self._build_single_tab()
         self._build_batch_tab()
+
+    def set_embedded_mode(self, embedded: bool = True) -> None:
+        """Hide duplicate page title when hosted inside DocuToolsMainWindow."""
+        self.title_box_widget.setVisible(not embedded)
 
     # --- TAB 1: Single Image Studio ---
     def _build_single_tab(self) -> None:
@@ -286,9 +292,10 @@ class ImageStudioView(QWidget):
         # Drop zone
         drop_batch = DropZone(
             title="Drop multiple images to batch optimize",
-            subtitle="Resize, convert, and compress large collections of photos simultaneously",
+            subtitle="Resize, convert, and compress multiple photos simultaneously",
             file_filter="Images (*.png *.jpg *.jpeg *.webp *.bmp *.tiff)",
-            multi_select=True
+            multi_select=True,
+            compact=True,
         )
         drop_batch.files_dropped.connect(self._add_batch_files)
         layout.addWidget(drop_batch)
@@ -301,6 +308,9 @@ class ImageStudioView(QWidget):
         self.table_batch.setColumnWidth(5, 44)
         self.table_batch.verticalHeader().setVisible(False)
         self.table_batch.verticalHeader().setDefaultSectionSize(38)
+        self.table_batch.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table_batch.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table_batch.setShowGrid(False)
         layout.addWidget(self.table_batch, stretch=1)
 
         # Batch settings row

@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable, List, Optional
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
@@ -42,12 +43,14 @@ class SplitTabMixin:
         layout = QVBoxLayout(inner)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
+        layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         card = QFrame()
         card.setProperty("class", "cardFrame")
+        card.setMaximumWidth(860)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(20, 18, 20, 18)
-        card_layout.setSpacing(14)
+        card_layout.setSpacing(12)
 
         lbl_info = QLabel("✂️ Split a PDF Into Smaller Files")
         lbl_info.setStyleSheet("font-weight: 700; font-size: 16px;")
@@ -60,9 +63,10 @@ class SplitTabMixin:
 
         self.split_drop_zone = DropZone(
             title="Drop PDF here to split",
-            subtitle="Or click Browse to choose a PDF file",
+            subtitle="Or click Browse Files to choose a PDF",
             file_filter="PDF Documents (*.pdf)",
             multi_select=False,
+            compact=True,
         )
         self.split_drop_zone.files_dropped.connect(self._on_split_file_dropped)
         card_layout.addWidget(self.split_drop_zone)

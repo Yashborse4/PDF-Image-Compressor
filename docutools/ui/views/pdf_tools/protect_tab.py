@@ -41,9 +41,11 @@ class ProtectTabMixin:
         layout = QVBoxLayout(inner)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
+        layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setHandleWidth(12)
+        splitter.setMaximumWidth(980)
 
         # --- Left Pane: Lock PDF ---
         card = QFrame()

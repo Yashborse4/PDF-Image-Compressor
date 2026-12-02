@@ -175,8 +175,8 @@ class StudioTabMixin:
         panel_inner = QWidget()
         panel_inner.setStyleSheet("background: transparent;")
         panel_layout = QVBoxLayout(panel_inner)
-        panel_layout.setContentsMargins(14, 14, 14, 14)
-        panel_layout.setSpacing(12)
+        panel_layout.setContentsMargins(14, 12, 14, 12)
+        panel_layout.setSpacing(10)
 
         lbl_panel_title = QLabel("Save & Export PDF")
         lbl_panel_title.setStyleSheet("font-size: 15px; font-weight: 700; color: #007aff;")

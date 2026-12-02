@@ -90,8 +90,8 @@ class PDFManagerView(
 
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 12, 16, 14)
-        main_layout.setSpacing(10)
+        main_layout.setContentsMargins(14, 10, 14, 12)
+        main_layout.setSpacing(8)
 
         ribbon_frame = QFrame()
         ribbon_frame.setObjectName("pdfNavRibbon")

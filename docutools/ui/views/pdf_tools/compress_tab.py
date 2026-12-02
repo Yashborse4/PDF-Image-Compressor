@@ -42,12 +42,14 @@ class CompressTabMixin:
         layout = QVBoxLayout(inner)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
+        layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
         card = QFrame()
         card.setProperty("class", "cardFrame")
+        card.setMaximumWidth(860)
         card_layout = QVBoxLayout(card)
         card_layout.setContentsMargins(20, 18, 20, 18)
-        card_layout.setSpacing(14)
+        card_layout.setSpacing(12)
 
         h_box = QHBoxLayout()
         icon_lbl = QLabel("📉")
@@ -66,9 +68,10 @@ class CompressTabMixin:
 
         self.compress_drop_zone = DropZone(
             title="Drop a PDF here to make it smaller",
-            subtitle="Or click Browse below to pick a PDF",
+            subtitle="Or click Browse Files to pick a PDF",
             file_filter="PDF Documents (*.pdf)",
             multi_select=False,
+            compact=True,
         )
         self.compress_drop_zone.files_dropped.connect(self._on_compress_file_dropped)
         card_layout.addWidget(self.compress_drop_zone)

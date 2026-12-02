@@ -63,21 +63,27 @@ class DocumentStudioView(QWidget):
 
         self._init_ui()
 
+    def set_embedded_mode(self, embedded: bool = True) -> None:
+        """Hide duplicate page title when hosted inside DocuToolsMainWindow."""
+        self.title_box_widget.setVisible(not embedded)
+
     def _init_ui(self) -> None:
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(18, 18, 18, 18)
+        main_layout.setContentsMargins(20, 14, 20, 16)
         main_layout.setSpacing(10)
 
-        # Header Title
+        # Header Title (title hidden when embedded inside DocuToolsMainWindow)
         header_row = QHBoxLayout()
-        title_box = QVBoxLayout()
+        self.title_box_widget = QWidget()
+        title_box = QVBoxLayout(self.title_box_widget)
+        title_box.setContentsMargins(0, 0, 0, 0)
         lbl_heading = QLabel("Word Editor")
         lbl_heading.setProperty("class", "heading")
         lbl_sub = QLabel("Write or edit Word (.docx) documents, and save them as Word or PDF.")
         lbl_sub.setProperty("class", "subheading")
         title_box.addWidget(lbl_heading)
         title_box.addWidget(lbl_sub)
-        header_row.addLayout(title_box)
+        header_row.addWidget(self.title_box_widget)
         header_row.addStretch()
 
         self.btn_new = QPushButton("📄 New")
