@@ -26,7 +26,8 @@ _FORMAT_PRESETS: Dict[str, List[str]] = {
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
     ],
     "MKV": [
-        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p",
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-c:a", "aac", "-b:a", "192k",
     ],
     "MOV": [
@@ -129,6 +130,8 @@ class VideoEngine:
         result = subprocess.run(cmd, **run_kwargs)
         if result.returncode != 0:
             err_tail = (result.stderr or result.stdout or "Unknown FFmpeg error").strip()
+            if fmt in ("MP3", "WAV") and "does not contain any stream" in err_tail.lower():
+                raise RuntimeError(f"Cannot extract {fmt}: '{src_p.name}' has no audio track.")
             raise RuntimeError(f"Video conversion to {fmt} failed: {err_tail}")
 
         if not out_p.is_file() or out_p.stat().st_size == 0:

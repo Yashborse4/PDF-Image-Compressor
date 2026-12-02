@@ -121,3 +121,11 @@ def test_conversion_view_includes_video_mode_and_webm(qapp, tmp_path):
     assert "GIF" in targets
     assert "MP3" in targets
     assert "WAV" in targets
+
+    # Verify changing target format updates existing queue table rows
+    sample_file = tmp_path / "demo.mp4"
+    sample_file.write_bytes(b"demo")
+    view._add_files_to_queue([str(sample_file)])
+    assert view.table_queue.item(0, 3).text() == "WEBM"
+    view.combo_target_fmt.setCurrentText("MP4")
+    assert view.table_queue.item(0, 3).text() == "MP4"

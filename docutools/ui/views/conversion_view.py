@@ -97,6 +97,7 @@ class ConversionView(QWidget):
 
         mode_layout.addWidget(QLabel("Format:"))
         self.combo_target_fmt = QComboBox()
+        self.combo_target_fmt.currentIndexChanged.connect(lambda _idx: self._refresh_queue_table())
         mode_layout.addWidget(self.combo_target_fmt)
 
         mode_layout.addStretch()
@@ -248,6 +249,7 @@ class ConversionView(QWidget):
             out_pdf.parent.mkdir(parents=True, exist_ok=True)
             self.txt_output_dir.setText(str(out_pdf.parent))
 
+            self.btn_convert_all.setEnabled(False)
             self.progress_card.start_task(f"Converting {len(self.queue_files)} items...")
             worker = TaskWorker(ConversionEngine.images_to_pdf, list(self.queue_files), out_pdf)
             worker.signals.progress.connect(self.progress_card.update_progress)
@@ -264,6 +266,7 @@ class ConversionView(QWidget):
         out_dir = Path(chosen_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
 
+        self.btn_convert_all.setEnabled(False)
         self.progress_card.start_task(f"Converting {len(self.queue_files)} items...")
 
         # Sequential batch conversion
@@ -315,6 +318,7 @@ class ConversionView(QWidget):
             self.table_queue.setItem(row, 4, item_status)
 
     def _on_single_conversion_done(self, op_name: str, out_file: str) -> None:
+        self.btn_convert_all.setEnabled(True)
         self.progress_card.complete_task(f"Generated {Path(out_file).name}")
         self.db.log_operation("Conversion Center", op_name, output_file=out_file, status="success")
         self.db.add_recent_file(out_file, get_file_type(out_file))
@@ -325,6 +329,7 @@ class ConversionView(QWidget):
         QMessageBox.information(self, "Conversion Complete", f"Successfully converted and saved to:\n{out_file}")
 
     def _on_batch_all_finished(self, all_results: List[Any]) -> None:
+        self.btn_convert_all.setEnabled(True)
         errors = [r for r in all_results if isinstance(r, dict) and r.get("status") == "failed"]
         succeeded = len(all_results) - len(errors)
 
@@ -356,6 +361,7 @@ class ConversionView(QWidget):
             )
 
     def _on_worker_error(self, title: str, error_msg: str) -> None:
+        self.btn_convert_all.setEnabled(True)
         self.progress_card.fail_task(error_msg)
         self.db.log_operation("Conversion Center", title, status="error", error_message=error_msg)
         QMessageBox.critical(self, title, f"An error occurred:\n{error_msg}")
