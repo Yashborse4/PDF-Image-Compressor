@@ -1,13 +1,14 @@
-"""1-Click Sign & Verify tab mixin for PDFManagerView."""
+"""Adobe-style 1-Click Sign & Verify tab mixin for PDFManagerView."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -27,14 +29,19 @@ from PySide6.QtWidgets import (
 from docutools.core.pdf_engine import PDFEngine
 from docutools.ui.components.digital_signature_dialog import DigitalSignatureDialog
 from docutools.ui.components.drop_zone import DropZone
+from docutools.ui.components.signature_pad import (
+    SignatureBuilderWidget,
+    get_signature_assets_dir,
+    render_typed_signature_png,
+)
 from docutools.workers.task_worker import TaskWorker
 
 
 class SigningTabMixin:
-    """1-click PDF signing and tamper verification tab."""
+    """Adobe-style PDF signature builder, 1-click PDF signing, and tamper verification tab."""
 
     def _build_signing_tab(self) -> None:
-        """Simple scroll-safe 2-panel layout: Sign (top) + Verify (bottom)."""
+        """Scroll-safe Adobe-easy 2-section layout: Sign (top) + Verify (bottom)."""
         outer = QVBoxLayout(self.tab_sign)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -54,20 +61,27 @@ class SigningTabMixin:
         sign_card.setMaximumWidth(880)
         sign_layout = QVBoxLayout(sign_card)
         sign_layout.setContentsMargins(20, 16, 20, 16)
-        sign_layout.setSpacing(10)
+        sign_layout.setSpacing(12)
 
         lbl_sign_title = QLabel("✍️  Sign & Export a Verified PDF")
-        lbl_sign_title.setStyleSheet("font-size: 15.5px; font-weight: 700;")
+        lbl_sign_title.setStyleSheet("font-size: 16px; font-weight: 700;")
         sign_layout.addWidget(lbl_sign_title)
 
-        lbl_sign_hint = QLabel("Drop any PDF below and save a signed, verified copy right away — no setup or certificate needed.")
+        lbl_sign_hint = QLabel(
+            "Type, draw, or upload your signature below (saved automatically), then drop any PDF to export a signed, verified copy."
+        )
         lbl_sign_hint.setStyleSheet("color: #6e6e73; font-size: 12px;")
         lbl_sign_hint.setWordWrap(True)
         sign_layout.addWidget(lbl_sign_hint)
 
+        # Adobe-style Signature Builder (Type / Draw / Upload + Live Preview)
+        self.sig_builder = SignatureBuilderWidget(db=self.db)
+        sign_layout.addWidget(self.sig_builder)
+
+        # Drop Zone for instant 1-drop signing
         self.sign_drop_zone = DropZone(
-            title="Drop PDF here to Sign & Export Verified PDF",
-            subtitle="Signs automatically on drop — or pick a file below",
+            title="Drop PDF here to Sign & Save Verified PDF",
+            subtitle="Applies your signature & cryptographic seal automatically — or browse below",
             file_filter="PDF Documents (*.pdf)",
             multi_select=False,
             compact=True,
@@ -77,7 +91,7 @@ class SigningTabMixin:
 
         row_sign_file = QHBoxLayout()
         self.txt_tab_sign_in = QLineEdit()
-        self.txt_tab_sign_in.setPlaceholderText("Choose a PDF to sign...")
+        self.txt_tab_sign_in.setPlaceholderText("Selected PDF to sign...")
         if self._get_first_doc_path():
             self.txt_tab_sign_in.setText(self._get_first_doc_path())
         row_sign_file.addWidget(self.txt_tab_sign_in, stretch=1)
@@ -86,11 +100,44 @@ class SigningTabMixin:
         row_sign_file.addWidget(btn_sign_browse)
         sign_layout.addLayout(row_sign_file)
 
-        self.chk_tab_sign_vis = QCheckBox("Show a visible 'Digitally Signed & Verified' badge on the first page")
-        self.chk_tab_sign_vis.setChecked(True)
-        sign_layout.addWidget(self.chk_tab_sign_vis)
+        # Clean placement controls (First/Last/Page + Corner)
+        place_row = QHBoxLayout()
+        place_row.setSpacing(10)
 
-        self.chk_use_custom_cert = QCheckBox("Use my own certificate file (.p12 / .pfx) — optional")
+        self.chk_tab_sign_vis = QCheckBox("Stamp visible signature")
+        self.chk_tab_sign_vis.setChecked(True)
+        place_row.addWidget(self.chk_tab_sign_vis)
+
+        place_row.addWidget(QLabel("Page:"))
+        self.combo_sign_page_mode = QComboBox()
+        self.combo_sign_page_mode.addItems(["First Page", "Last Page", "Specific Page"])
+        place_row.addWidget(self.combo_sign_page_mode)
+
+        self.spin_sign_page_num = QSpinBox()
+        self.spin_sign_page_num.setRange(1, 9999)
+        self.spin_sign_page_num.setValue(1)
+        self.spin_sign_page_num.hide()
+        place_row.addWidget(self.spin_sign_page_num)
+        self.combo_sign_page_mode.currentIndexChanged.connect(
+            lambda i: self.spin_sign_page_num.setVisible(i == 2)
+        )
+
+        place_row.addWidget(QLabel("Corner:"))
+        self.combo_sign_corner = QComboBox()
+        self.combo_sign_corner.addItems(["Bottom-Right", "Bottom-Left", "Top-Right", "Top-Left"])
+        place_row.addWidget(self.combo_sign_corner)
+
+        place_row.addStretch()
+        sign_layout.addLayout(place_row)
+
+        def _toggle_place_controls(vis: bool) -> None:
+            self.combo_sign_page_mode.setEnabled(vis)
+            self.spin_sign_page_num.setEnabled(vis)
+            self.combo_sign_corner.setEnabled(vis)
+
+        self.chk_tab_sign_vis.toggled.connect(_toggle_place_controls)
+
+        self.chk_use_custom_cert = QCheckBox("Advanced: Use my own certificate file (.p12 / .pfx)")
         self.chk_use_custom_cert.setChecked(False)
         sign_layout.addWidget(self.chk_use_custom_cert)
 
@@ -141,12 +188,12 @@ class SigningTabMixin:
         verify_card.setObjectName("paneVerify")
         verify_card.setMaximumWidth(880)
         verify_layout = QVBoxLayout(verify_card)
-        verify_layout.setContentsMargins(22, 18, 22, 18)
-        verify_layout.setSpacing(12)
+        verify_layout.setContentsMargins(20, 16, 20, 16)
+        verify_layout.setSpacing(10)
 
         v_title_row = QHBoxLayout()
         lbl_verify_title = QLabel("🔍  Check if a PDF is Signed & Untouched")
-        lbl_verify_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        lbl_verify_title.setStyleSheet("font-size: 15.5px; font-weight: 700;")
         v_title_row.addWidget(lbl_verify_title, stretch=1)
 
         self.lbl_tab_net_status = QLabel("🟡 Checking certificate mode…")
@@ -157,6 +204,16 @@ class SigningTabMixin:
         net_timer.timeout.connect(self._update_tab_network_status)
         net_timer.start(80)
         verify_layout.addLayout(v_title_row)
+
+        self.verify_drop_zone = DropZone(
+            title="Drop a signed PDF here to verify immediately",
+            subtitle="Checks signer identity and confirms the file has not been altered",
+            file_filter="PDF Documents (*.pdf)",
+            multi_select=False,
+            compact=True,
+        )
+        self.verify_drop_zone.files_dropped.connect(self._on_verify_file_dropped)
+        verify_layout.addWidget(self.verify_drop_zone)
 
         row_v = QHBoxLayout()
         self.txt_tab_verify_file = QLineEdit()
@@ -223,6 +280,12 @@ class SigningTabMixin:
         if path:
             self.txt_sign_cert.setText(path)
             self.db.set_setting("last_signing_cert", path)
+
+    def _on_verify_file_dropped(self, files: List[str]) -> None:
+        if files and Path(files[0]).is_file():
+            self.txt_tab_verify_file.setText(files[0])
+            self.show_input_preview(files[0])
+            self._execute_tab_verify()
 
     def _browse_tab_verify_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -300,7 +363,11 @@ class SigningTabMixin:
                     "border-radius: 8px; padding: 10px; color: #ef4444; font-weight: 700;"
                 )
             elif all_valid:
-                self.lbl_tab_verify_banner.setText(f"✅ VERIFIED & UNCHANGED ({len(results)} signature{'s' if len(results) > 1 else ''}).")
+                names = [r.get("signer_name") for r in results if r.get("signer_name")]
+                who_txt = f" — Signed by {', '.join(names)}" if names else ""
+                self.lbl_tab_verify_banner.setText(
+                    f"✅ VERIFIED & UNCHANGED ({len(results)} signature{'s' if len(results) > 1 else ''}{who_txt})."
+                )
                 self.lbl_tab_verify_banner.setStyleSheet(
                     "background-color: rgba(16, 185, 129, 0.14); border: 1px solid #10b981; "
                     "border-radius: 8px; padding: 10px; color: #059669; font-weight: 700;"
@@ -330,11 +397,43 @@ class SigningTabMixin:
             self.show_input_preview(files[0])
             self._execute_tab_sign()
 
+    def _resolve_stamp_placement(self, pdf_path: str) -> Tuple[int, Optional[Tuple[float, float, float, float]]]:
+        """Compute target page index and corner rectangle for Adobe-style placement."""
+        info = PDFEngine.get_document_info(pdf_path)
+        page_count = max(info.get("page_count", 1), 1)
+        pages_info = info.get("pages_info", [])
+
+        mode = self.combo_sign_page_mode.currentIndex() if hasattr(self, "combo_sign_page_mode") else 0
+        if mode == 1:
+            page_idx = page_count - 1
+        elif mode == 2:
+            page_idx = max(0, min(page_count - 1, self.spin_sign_page_num.value() - 1))
+        else:
+            page_idx = 0
+
+        pw = pages_info[page_idx]["width"] if page_idx < len(pages_info) else 595.0
+        ph = pages_info[page_idx]["height"] if page_idx < len(pages_info) else 842.0
+        bw, bh = min(195.0, pw * 0.45), min(64.0, ph * 0.15)
+        margin = 22.0
+
+        corner = self.combo_sign_corner.currentText() if hasattr(self, "combo_sign_corner") else "Bottom-Right"
+        if corner == "Bottom-Left":
+            rect = (margin, ph - bh - margin, margin + bw, ph - margin)
+        elif corner == "Top-Right":
+            rect = (pw - bw - margin, margin, pw - margin, margin + bh)
+        elif corner == "Top-Left":
+            rect = (margin, margin, margin + bw, margin + bh)
+        else:
+            rect = (pw - bw - margin, ph - bh - margin, pw - margin, ph - margin)
+        return page_idx, rect
+
     def _execute_tab_sign(self) -> None:
         in_pdf = self.txt_tab_sign_in.text().strip()
         if not in_pdf or not Path(in_pdf).is_file():
             QMessageBox.warning(self, "Missing Document", "Please select or drop a valid PDF to sign.")
             return
+
+        signer_display = self.sig_builder.signer_display_name() if hasattr(self, "sig_builder") else "DocuTools Verified Signer"
 
         if self.chk_use_custom_cert.isChecked():
             cert_p = self.txt_tab_sign_cert.text().strip()
@@ -345,14 +444,27 @@ class SigningTabMixin:
             reason = self.txt_tab_sign_reason.text().strip() or "Verified & Approved"
             location = self.txt_tab_sign_loc.text().strip()
         else:
-            cert_p, pwd = PDFEngine.ensure_default_signing_cert()
+            cert_p, pwd = PDFEngine.ensure_default_signing_cert(common_name=signer_display)
             reason = "Verified & Approved"
             location = ""
 
         visible = self.chk_tab_sign_vis.isChecked()
+        sig_image_path: Optional[Path] = None
+        page_idx = 0
+        sig_rect = None
+        if visible:
+            page_idx, sig_rect = self._resolve_stamp_placement(in_pdf)
+            if hasattr(self, "sig_builder"):
+                stamp_dest = get_signature_assets_dir() / "default_signature.png"
+                sig_image_path = self.sig_builder.export_signature_png(stamp_dest)
+                if sig_image_path is None:
+                    sig_image_path = render_typed_signature_png(signer_display, stamp_dest)
 
         out_path, _ = QFileDialog.getSaveFileName(
-            self, "Save Verified PDF", str(Path(in_pdf).parent / f"{Path(in_pdf).stem}_verified.pdf"), "PDF Documents (*.pdf)"
+            self,
+            "Save Verified PDF",
+            str(Path(in_pdf).parent / f"{Path(in_pdf).stem}_verified.pdf"),
+            "PDF Documents (*.pdf)",
         )
         if not out_path:
             return
@@ -368,6 +480,9 @@ class SigningTabMixin:
                 reason=reason,
                 location=location,
                 visible=visible,
+                page_index=page_idx,
+                rect=sig_rect,
+                image_path=sig_image_path,
                 progress_callback=progress_callback,
             )
 

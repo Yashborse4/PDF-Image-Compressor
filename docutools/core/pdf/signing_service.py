@@ -149,17 +149,27 @@ def verify_signatures(
     ]
 
 
-def ensure_default_signing_cert() -> tuple[str, str]:
+def ensure_default_signing_cert(common_name: Optional[str] = None) -> tuple[str, str]:
     """Return (cert_path, password) for an auto-managed local X.509 signing certificate."""
     base_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "DocuTools"
-    base_dir.mkdir(parents=True, exist_ok=True)
-    cert_path = base_dir / "docutools_auto_signer.p12"
     auto_pwd = "docutools-local-auto-cert"
+
+    clean_name = (common_name or "").strip()
+    if not clean_name or clean_name == "DocuTools Verified Signer":
+        base_dir.mkdir(parents=True, exist_ok=True)
+        cert_path = base_dir / "docutools_auto_signer.p12"
+        target_cn = "DocuTools Verified Signer"
+    else:
+        slug = "".join(c if c.isalnum() else "_" for c in clean_name.lower()).strip("_") or "signer"
+        certs_dir = base_dir / "certs"
+        certs_dir.mkdir(parents=True, exist_ok=True)
+        cert_path = certs_dir / f"auto_{slug[:48]}.p12"
+        target_cn = clean_name
 
     if not cert_path.is_file():
         generate_self_signed_certificate(
             out_path=cert_path,
-            common_name="DocuTools Verified Signer",
+            common_name=target_cn,
             password=auto_pwd,
             valid_days=3650,
             key_size=2048,

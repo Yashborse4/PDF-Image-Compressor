@@ -402,6 +402,11 @@ class DigitalSignatureDialog(QDialog):
         btn_quick_create.setToolTip("Switch to certificate generator tab")
         btn_quick_create.clicked.connect(lambda: self.tabs.setCurrentIndex(2))
         row_cert.addWidget(btn_quick_create)
+
+        btn_auto_cert = QPushButton("✍️ Quick Auto-Sign")
+        btn_auto_cert.setToolTip("Automatically generate/fill a local verified signing certificate (no password needed)")
+        btn_auto_cert.clicked.connect(self._fill_auto_signing_cert)
+        row_cert.addWidget(btn_auto_cert)
         lay_c.addLayout(row_cert)
 
         row_pwd = QHBoxLayout()
@@ -547,6 +552,11 @@ class DigitalSignatureDialog(QDialog):
         if path:
             self.txt_cert_file.setText(path)
             self.db.set_setting("last_signing_cert", path)
+
+    def _fill_auto_signing_cert(self) -> None:
+        cert_p, auto_pwd = PDFEngine.ensure_default_signing_cert()
+        self.txt_cert_file.setText(cert_p)
+        self.txt_cert_pwd.setText(auto_pwd)
 
     def _browse_stamp_img(self) -> None:
         path, _ = QFileDialog.getOpenFileName(

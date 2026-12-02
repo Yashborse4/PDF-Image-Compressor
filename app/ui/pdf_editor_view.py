@@ -25,9 +25,11 @@ from PySide6.QtWidgets import (
 
 from app.core.logging import get_logger
 from app.ui.widgets import FileDropArea
+from docutools.core.database import Database as DocuToolsDB
+from docutools.ui.components.signature_pad import EasySignDialog
 from pdfapp import portable
 from pdfapp.document_view import DocumentView
-from pdfapp.sign_dialog import SignDialog
+from pdfapp.settings import Settings as PdfAppSettings
 from pdfapp.signature_manager_dialog import SignatureManagerDialog
 from pdfapp.signature_store import STORE_FILENAME, SignatureStore
 from pdfcore import signing
@@ -44,6 +46,8 @@ class AdvancedPdfEditorView(QWidget):
         self.doc: Optional[PdfDocument] = None
         self.doc_view: Optional[DocumentView] = None
         self._signatures = SignatureStore(portable.data_dir() / STORE_FILENAME)
+        self._pdf_settings = PdfAppSettings(portable.data_dir() / "settings.json")
+        self._sig_db = DocuToolsDB()
 
         self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(0, 0, 0, 0)
@@ -345,7 +349,7 @@ class AdvancedPdfEditorView(QWidget):
         QMessageBox.information(self, "Signature Verification Details", "\n\n".join(lines))
 
     def _manage_signatures(self) -> None:
-        dlg = SignatureManagerDialog(self, self._signatures)
+        dlg = SignatureManagerDialog(self, self._signatures, self._pdf_settings)
         dlg.exec()
 
     def _run_sign_flow(self, page_index: Optional[int] = None, rect: Optional[tuple] = None) -> None:
@@ -353,24 +357,29 @@ class AdvancedPdfEditorView(QWidget):
             return
 
         visible = rect is not None
-        dialog = SignDialog(
-            self,
-            self._signatures.profiles(),
-            visible_signature=visible,
-        )
-        if not dialog.exec():
+        dialog = EasySignDialog(self, visible_signature=visible, db=self._sig_db)
+        if not dialog.exec() or not dialog.result_spec:
             self.place_sig_btn.setChecked(False)
             if self.doc_view:
                 self.doc_view.cancel_armed_mode()
             return
 
-        signer = dialog.signer
-        if not signer:
+        spec = dialog.result_spec
+        try:
+            signer = signing.load_pkcs12_signer(spec["cert_path"], spec["password"])
+        except Exception as exc:
+            QMessageBox.critical(self, "Certificate Error", f"Could not load signing key:\n{exc}")
+            self.place_sig_btn.setChecked(False)
+            if self.doc_view:
+                self.doc_view.cancel_armed_mode()
             return
 
-        out_path_str, _ = QFileDialog.getSaveFileName(
-            self, "Save Signed PDF", str(self.doc.path.parent / f"{self.doc.path.stem}_signed.pdf"), "PDF Files (*.pdf)"
+        suggested = (
+            str(self.doc.path.parent / f"{self.doc.path.stem}_signed.pdf")
+            if self.doc.path
+            else "signed.pdf"
         )
+        out_path_str, _ = QFileDialog.getSaveFileName(self, "Save Signed PDF", suggested, "PDF Files (*.pdf)")
         if not out_path_str:
             self.place_sig_btn.setChecked(False)
             if self.doc_view:
@@ -379,29 +388,31 @@ class AdvancedPdfEditorView(QWidget):
 
         out_path = Path(out_path_str)
         try:
-            profile = dialog.selected_profile()
-            image_path = None
-            if visible and profile and profile.signature_image and dialog.use_signature_image():
-                image_path = profile.signature_image
-
             result = self.doc.save_signed(
                 out_path,
                 signer,
                 field_name=signing.next_field_name(self.doc.signature_field_names()),
-                reason=dialog.reason(),
-                location=dialog.location(),
+                reason=spec.get("reason"),
+                location=spec.get("location"),
                 page_index=page_index if page_index is not None else 0,
                 rect=rect,
-                image_path=image_path,
+                image_path=spec.get("image_path") if visible else None,
+            )
+
+            self._sig_db.add_recent_file(out_path, file_type="pdf")
+            self._sig_db.log_operation(
+                module="Digital Signature",
+                action="Interactive Sign PDF",
+                input_summary=f"Signed by {result.signer_name or spec.get('signer_name')}",
+                output_file=str(out_path),
+                status="success",
             )
 
             QMessageBox.information(
                 self, "Document Signed",
-                f"Successfully digitally signed and saved:\n{out_path.name}\n\n"
-                f"Signer: {result.signer_name}\n"
-                f"Type: {'Self-Signed (Tamper-evident)' if result.self_signed else 'CA-Issued'}"
+                f"Successfully signed & verified:\n{out_path.name}\n\n"
+                f"Signed By: {result.signer_name or spec.get('signer_name')}",
             )
-            # Open signed copy in editor
             self.load_pdf(str(out_path))
 
         except Exception as exc:
