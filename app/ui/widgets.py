@@ -193,7 +193,7 @@ class FileDropArea(QFrame):
         self.label.setStyleSheet("border: none; background: transparent;")
         layout.addWidget(self.label)
 
-        ext_text = "Supports: " + ", ".join(sorted(self.accepted_extensions)) if self.accepted_extensions else "PDF, Word (DOCX), PNG, JPG, WebP, TIFF"
+        ext_text = "Supports: " + ", ".join(sorted(self.accepted_extensions)) if self.accepted_extensions else "PDF, Word (DOCX), PNG, JPG, WebP, TIFF, Video (WebM, MP4, MKV)"
         self.ext_label = QLabel(ext_text)
         self.ext_label.setFrameShape(QFrame.Shape.NoFrame)
         self.ext_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -212,7 +212,7 @@ class FileDropArea(QFrame):
                 self,
                 "Select Files to Open",
                 "",
-                "Supported Files (*.pdf *.docx *.doc *.png *.jpg *.jpeg *.webp *.bmp *.tiff)",
+                "Supported Files (*.pdf *.docx *.doc *.png *.jpg *.jpeg *.webp *.bmp *.tiff *.mp4 *.webm *.mkv *.avi *.mov *.flv *.wmv *.m4v)",
             )
             if files:
                 self.files_dropped.emit(files)

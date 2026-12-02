@@ -419,45 +419,47 @@ def compress_pdf(
 
     temp_intermediate = io.BytesIO()
     doc = fitz.open(str(src_p))
-    total_pages = len(doc)
-    seen_xrefs: set[int] = set()
+    try:
+        total_pages = len(doc)
+        seen_xrefs: set[int] = set()
 
-    for p_idx in range(total_pages):
-        if progress_callback:
-            pct = 20 + int((p_idx / max(total_pages, 1)) * 40)
-            progress_callback(pct, f"Optimizing images on page {p_idx+1}/{total_pages}...")
+        for p_idx in range(total_pages):
+            if progress_callback:
+                pct = 20 + int((p_idx / max(total_pages, 1)) * 40)
+                progress_callback(pct, f"Optimizing images on page {p_idx+1}/{total_pages}...")
 
-        page = doc[p_idx]
-        for img_info in page.get_images():
-            xref = img_info[0]
-            if xref in seen_xrefs:
-                continue
-            seen_xrefs.add(xref)
-            try:
-                base_image = doc.extract_image(xref)
-                image_bytes = base_image["image"]
-                image_ext = base_image["ext"]
+            page = doc[p_idx]
+            for img_info in page.get_images():
+                xref = img_info[0]
+                if xref in seen_xrefs:
+                    continue
+                seen_xrefs.add(xref)
+                try:
+                    base_image = doc.extract_image(xref)
+                    image_bytes = base_image["image"]
+                    image_ext = base_image["ext"]
 
-                if len(image_bytes) > 30 * 1024 and image_ext in ("jpeg", "jpg", "png"):
-                    with Image.open(io.BytesIO(image_bytes)) as pil_img:
-                        if pil_img.mode in ("RGBA", "P"):
-                            pil_img = pil_img.convert("RGB")
+                    if len(image_bytes) > 30 * 1024 and image_ext in ("jpeg", "jpg", "png"):
+                        with Image.open(io.BytesIO(image_bytes)) as pil_img:
+                            if pil_img.mode in ("RGBA", "P"):
+                                pil_img = pil_img.convert("RGB")
 
-                        max_dim = 1600 if quality_level == "low" else 2200
-                        if max(pil_img.size) > max_dim:
-                            pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+                            max_dim = 1600 if quality_level == "low" else 2200
+                            if max(pil_img.size) > max_dim:
+                                pil_img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
 
-                        compressed_img_buf = io.BytesIO()
-                        pil_img.save(compressed_img_buf, format="JPEG", quality=target_img_quality, optimize=True)
-                        new_bytes = compressed_img_buf.getvalue()
+                            compressed_img_buf = io.BytesIO()
+                            pil_img.save(compressed_img_buf, format="JPEG", quality=target_img_quality, optimize=True)
+                            new_bytes = compressed_img_buf.getvalue()
 
-                        if len(new_bytes) < len(image_bytes):
-                            page.replace_image(xref, stream=new_bytes)
-            except Exception:
-                continue
+                            if len(new_bytes) < len(image_bytes):
+                                page.replace_image(xref, stream=new_bytes)
+                except Exception:
+                    continue
 
-    doc.save(temp_intermediate, garbage=4, deflate=True, clean=True)
-    doc.close()
+        doc.save(temp_intermediate, garbage=4, deflate=True, clean=True)
+    finally:
+        doc.close()
     temp_intermediate.seek(0)
 
     if progress_callback:

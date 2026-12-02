@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from config import SUPPORTED_VIDEO_EXTENSIONS
 from app.core.file_manager import FileManager
 from app.database.history import HistoryManager
 from app.ui.widgets import FileDropArea, FluentCard, StatCard
@@ -72,11 +73,18 @@ class DashboardView(QWidget):
             "image_tools",
         ),
         (
-            {"popular", "image", "word", "pdf"},
+            {"popular", "image", "word", "pdf", "video"},
             "Convert Files",
-            "Turn PDFs to images, photos to PDF, or Word docs to PDF.",
+            "Convert PDFs, Word docs, photos, or videos (WebM, MP4, MKV, GIF, MP3).",
             "fa5s.exchange-alt",
             "converter",
+        ),
+        (
+            {"popular", "video"},
+            "Video & WebM Converter",
+            "Convert WebM, MP4, MKV, AVI, MOV videos — or turn clips into GIF or MP3.",
+            "fa5s.film",
+            "converter:video",
         ),
         (
             {"pdf"},
@@ -190,7 +198,7 @@ class DashboardView(QWidget):
 
     def _build_drop_zone(self) -> None:
         self.drop_area = FileDropArea(
-            prompt_text="Drop your PDF, Photo, or Word file here (or click to browse)",
+            prompt_text="Drop your PDF, Photo, Word, or Video file here (or click to browse)",
         )
         self.drop_area.files_dropped.connect(self._handle_files_dropped)
         self.layout.addWidget(self.drop_area)
@@ -254,6 +262,7 @@ class DashboardView(QWidget):
             ("pdf", "📄 PDF Tools"),
             ("image", "🖼️ Photos & Images"),
             ("word", "📝 Word Docs"),
+            ("video", "🎬 Video & WebM"),
             ("all", "All Tools"),
         ]
         for key, label in categories:
@@ -408,6 +417,7 @@ class DashboardView(QWidget):
         pdfs = [p for p in valid_paths if Path(p).suffix.lower() == ".pdf"]
         docs = [p for p in valid_paths if Path(p).suffix.lower() in {".docx", ".doc"}]
         imgs = [p for p in valid_paths if Path(p).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}]
+        vids = [p for p in valid_paths if Path(p).suffix.lower() in SUPPORTED_VIDEO_EXTENSIONS]
 
         if pdfs and imgs:
             self.quick_route_bar.hide()
@@ -419,6 +429,9 @@ class DashboardView(QWidget):
             self._pending_pdf_paths = pdfs
             self.lbl_dropped_info.setText(f"📄 Ready: {Path(pdfs[0]).name} — Choose what to do:")
             self.quick_route_bar.show()
+        elif vids:
+            self.quick_route_bar.hide()
+            self.route_files_requested.emit(vids, "converter:video")
         elif docs:
             self.quick_route_bar.hide()
             self.navigate_to.emit("doc_editor")
@@ -434,7 +447,7 @@ class DashboardView(QWidget):
             QMessageBox.information(
                 self,
                 "Unsupported File",
-                "That file type is not supported yet.\nPlease choose a PDF, Word (.docx), or image file.",
+                "That file type is not supported yet.\nPlease choose a PDF, Word (.docx), image, or video file.",
             )
 
     def _route_pending_pdfs(self, target_page: str) -> None:

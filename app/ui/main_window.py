@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from config import SUPPORTED_VIDEO_EXTENSIONS
 from app.core.logging import get_logger
 from app.core.settings import Settings
 from app.database.history import HistoryManager
@@ -53,7 +54,7 @@ class DocuToolsMainWindow(QMainWindow):
         "pdf_editor": ("Edit PDF", "Click any text on a page to edit, highlight, or sign"),
         "doc_editor": ("Word Editor", "Write or edit Word documents and export as PDF"),
         "image_tools": ("Image Tools", "Resize, shrink to an exact KB size, or convert photos"),
-        "converter": ("Convert Files", "Convert between PDF, Word, and images"),
+        "converter": ("Convert Files", "Convert between PDF, Word, images, and videos (WebM, MP4, MKV)"),
         "batch": ("Bulk Process", "Shrink or convert many files at once"),
         "history": ("History", "Recent files and tasks completed on this PC"),
         "settings": ("Settings", "Theme, save folder, and default quality"),
@@ -299,6 +300,8 @@ class DocuToolsMainWindow(QMainWindow):
             self._navigate_to_page("doc_editor")
         elif any(w in query for w in ["image", "resize", "crop", "photo", "pic", "kb", "target"]):
             self._navigate_to_page("image_tools")
+        elif any(w in query for w in ["video", "webm", "mp4", "mkv", "avi", "mov", "gif", "mp3", "wav"]):
+            self._navigate_to_page("converter:video")
         elif any(w in query for w in ["convert", "conversion", "jpg", "png", "webp", "export"]):
             self._navigate_to_page("converter")
         elif any(w in query for w in ["batch", "queue", "bulk", "many"]):
@@ -333,6 +336,11 @@ class DocuToolsMainWindow(QMainWindow):
             if hasattr(self.image_tools_view, "load_image"):
                 self.image_tools_view.load_image(str(path))
             self.status_label.setText(f"Opened Image: {path.name}")
+        elif ext in SUPPORTED_VIDEO_EXTENSIONS:
+            self._navigate_to_page("converter:video")
+            if hasattr(self.converter_view, "_add_files_to_queue"):
+                self.converter_view._add_files_to_queue([str(path)])
+            self.status_label.setText(f"Loaded Video in Converter: {path.name}")
 
     def _handle_route_files(self, file_paths: list[str], target_page: str) -> None:
         """Load dropped files directly into the selected tool and sub-tab."""
@@ -357,6 +365,11 @@ class DocuToolsMainWindow(QMainWindow):
                 self.image_tools_view.load_image(file_paths[0])
         elif page_id == "doc_editor":
             self.doc_editor_view.load_docx(file_paths[0])
+        elif page_id == "converter":
+            if sub_tab and hasattr(self.converter_view, "switch_to_mode"):
+                self.converter_view.switch_to_mode(sub_tab)
+            if hasattr(self.converter_view, "_add_files_to_queue"):
+                self.converter_view._add_files_to_queue(file_paths)
 
         self.status_label.setText(f"Ready: {len(file_paths)} file(s) loaded")
 

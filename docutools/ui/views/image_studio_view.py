@@ -557,6 +557,7 @@ class ImageStudioView(QWidget):
         fmt = self.combo_batch_fmt.currentText()
         dest_fmt = None if fmt == "Keep Original" else fmt
 
+        self.btn_run_batch.setEnabled(False)
         self.progress_card.start_task(f"Processing Batch of {len(self.batch_files)} Images...")
 
         def batch_process_fn(file_path: str, progress_cb):
@@ -571,7 +572,14 @@ class ImageStudioView(QWidget):
             )
 
         batch_worker = BatchWorker(list(self.batch_files), batch_process_fn)
+        batch_worker.signals.item_started.connect(
+            lambda idx, name: self.progress_card.update_progress(
+                int((idx / max(len(self.batch_files), 1)) * 100),
+                f"Processing {Path(name).name}...",
+            )
+        )
         batch_worker.signals.item_finished.connect(self._on_batch_item_finished)
+        batch_worker.signals.item_error.connect(self._on_batch_item_error)
         batch_worker.signals.all_finished.connect(self._on_batch_all_finished)
         self.thread_pool.start(batch_worker)
 
@@ -582,12 +590,40 @@ class ImageStudioView(QWidget):
             item_status = QTableWidgetItem("Completed")
             item_status.setForeground(Qt.GlobalColor.green)
             self.table_batch.setItem(row, 4, item_status)
+        out_file = result.get("output_file") if isinstance(result, dict) else None
+        if out_file and Path(out_file).is_file():
+            self.db.add_recent_file(out_file, "image")
+
+    def _on_batch_item_error(self, row: int, error_msg: str, _tb: str) -> None:
+        if row < self.table_batch.rowCount():
+            item_status = QTableWidgetItem("Failed")
+            item_status.setToolTip(error_msg)
+            item_status.setForeground(Qt.GlobalColor.red)
+            self.table_batch.setItem(row, 4, item_status)
 
     def _on_batch_all_finished(self, all_results: List[Any]) -> None:
-        self.progress_card.complete_task(f"All {len(all_results)} images processed successfully!")
+        self.btn_run_batch.setEnabled(True)
+        errors = [r for r in all_results if isinstance(r, dict) and r.get("status") == "failed"]
+        succeeded = len(all_results) - len(errors)
+
+        if errors and succeeded == 0:
+            first_err = errors[0].get("error", "Unknown error")
+            self.progress_card.fail_task(f"Batch failed: {first_err}")
+            self.db.log_operation("Image Studio", "Batch Optimization", status="error", error_message=first_err)
+            QMessageBox.critical(self, "Batch Failed", f"All {len(errors)} image(s) failed:\n{first_err}")
+            return
+
+        self.progress_card.complete_task(f"Processed {succeeded}/{len(all_results)} images!")
         self.db.log_operation("Image Studio", "Batch Optimization", status="success")
-        self._clear_batch()
-        QMessageBox.information(self, "Batch Complete", f"Successfully processed all {len(all_results)} images!")
+        if not errors:
+            self._clear_batch()
+            QMessageBox.information(self, "Batch Complete", f"Successfully processed all {len(all_results)} images!")
+        else:
+            QMessageBox.warning(
+                self,
+                "Batch Partially Complete",
+                f"Processed {succeeded} image(s), {len(errors)} failed.\nFirst error: {errors[0].get('error', '')}",
+            )
 
     def _on_worker_error(self, title: str, error_msg: str) -> None:
         self.progress_card.fail_task(error_msg)

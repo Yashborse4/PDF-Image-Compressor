@@ -7,7 +7,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from config import MAX_RECENT_FILES, SUPPORTED_DOC_EXTENSIONS, SUPPORTED_IMAGE_EXTENSIONS, SUPPORTED_PDF_EXTENSIONS
+from config import (
+    MAX_RECENT_FILES,
+    SUPPORTED_DOC_EXTENSIONS,
+    SUPPORTED_IMAGE_EXTENSIONS,
+    SUPPORTED_PDF_EXTENSIONS,
+    SUPPORTED_VIDEO_EXTENSIONS,
+)
 from app.database.database import Database
 from app.core.logging import get_logger
 
@@ -166,21 +172,24 @@ class HistoryManager:
 
     # --- Recent Files ---
 
-    def add_recent_file(self, file_path: Path | str) -> None:
+    def add_recent_file(self, file_path: Path | str, file_type: str | None = None) -> None:
         """Record or update a file in the recent files list."""
         path = Path(file_path).resolve()
         if not path.exists():
             return
 
-        ext = path.suffix.lower()
-        if ext in SUPPORTED_PDF_EXTENSIONS:
-            file_type = "pdf"
-        elif ext in SUPPORTED_DOC_EXTENSIONS:
-            file_type = "docx"
-        elif ext in SUPPORTED_IMAGE_EXTENSIONS:
-            file_type = "image"
-        else:
-            file_type = "other"
+        if not file_type:
+            ext = path.suffix.lower()
+            if ext in SUPPORTED_PDF_EXTENSIONS:
+                file_type = "pdf"
+            elif ext in SUPPORTED_DOC_EXTENSIONS:
+                file_type = "docx"
+            elif ext in SUPPORTED_IMAGE_EXTENSIONS:
+                file_type = "image"
+            elif ext in SUPPORTED_VIDEO_EXTENSIONS:
+                file_type = "video"
+            else:
+                file_type = "other"
 
         size = path.stat().st_size
 

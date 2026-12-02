@@ -129,3 +129,49 @@ def test_conversion_view_includes_video_mode_and_webm(qapp, tmp_path):
     assert view.table_queue.item(0, 3).text() == "WEBM"
     view.combo_target_fmt.setCurrentText("MP4")
     assert view.table_queue.item(0, 3).text() == "MP4"
+
+
+def test_conversion_view_auto_switches_to_video_when_dropping_webm(qapp, tmp_path):
+    db = Database(tmp_path / "auto_switch.db")
+    pool = QThreadPool()
+    view = ConversionView(db, pool)
+    assert view.combo_mode.currentIndex() == 0
+
+    clip = tmp_path / "clip.webm"
+    clip.write_bytes(b"webm-data")
+    view._add_files_to_queue([str(clip)])
+
+    assert view.combo_mode.currentText() == "Video Format Converter"
+    assert view.combo_target_fmt.currentText() == "WEBM"
+    assert view.table_queue.item(0, 1).text() == "VIDEO"
+
+
+def test_dashboard_and_main_window_route_webm_videos(qapp, tmp_path):
+    from app.ui.dashboard import DashboardView
+    from app.ui.main_window import DocuToolsMainWindow
+
+    clip = tmp_path / "sample.webm"
+    clip.write_bytes(b"webm")
+
+    dash = DashboardView()
+    dash._apply_category_filter("video")
+    video_cards = [card for _, card in dash._tool_cards if not card.isHidden()]
+    assert len(video_cards) >= 2
+
+    routed = []
+    dash.route_files_requested.connect(lambda files, tgt: routed.append((files, tgt)))
+    dash._handle_files_dropped([str(clip)])
+    assert routed == [([str(clip)], "converter:video")]
+    dash.close()
+
+    win = DocuToolsMainWindow()
+    win._handle_route_files([str(clip)], "converter:video")
+    assert win.stack.currentWidget() == win.pages["converter"]
+    assert win.converter_view.combo_mode.currentText() == "Video Format Converter"
+    assert str(clip) in win.converter_view.queue_files
+
+    win.search_bar.setText("webm")
+    win._on_search_submitted()
+    assert win.stack.currentWidget() == win.pages["converter"]
+    assert win.converter_view.combo_mode.currentText() == "Video Format Converter"
+    win.close()

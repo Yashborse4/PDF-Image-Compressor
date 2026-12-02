@@ -7,6 +7,7 @@ and one-click file/folder actions.
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 from typing import List, Optional
 
@@ -370,6 +371,6 @@ class PDFPreviewWidget(QFrame):
     def _open_folder(self) -> None:
         if self.file_path and self.file_path.exists():
             if os.name == "nt":
-                os.system(f'explorer /select,"{self.file_path}"')
+                subprocess.Popen(["explorer", "/select,", str(self.file_path.resolve())])
             else:
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.file_path.parent)))

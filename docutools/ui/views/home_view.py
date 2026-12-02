@@ -87,7 +87,7 @@ class HomeView(QWidget):
             ("📄 PDF Tools", "Merge, split, extract, compress, and encrypt PDFs", 1),
             ("📝 Document Editor", "Word DOCX editor with formatting and vector PDF export", 2),
             ("🖼️ Image Tools", "Resize, crop, and target-size (50KB/100KB) compression", 3),
-            ("🔄 Converter", "Cross-format converter (PDF, DOCX, Images, Text)", 4),
+            ("🔄 Converter", "Cross-format converter (PDF, DOCX, Images, Video/WebM, Text)", 4),
             ("📦 Batch Processing", "Process multiple files simultaneously in background queue", 5),
             ("📜 Activity History", "Review previous operations and storage metrics", 6),
         ]
@@ -103,8 +103,8 @@ class HomeView(QWidget):
         # Global Ingestion DropZone
         self.global_drop = DropZone(
             title="Drop any file to open in the appropriate tool",
-            subtitle="Drop a PDF, Word document, or image to open it directly",
-            file_filter="All Supported Files (*.pdf *.docx *.png *.jpg *.jpeg *.webp *.bmp *.tiff)",
+            subtitle="Drop a PDF, Word document, image, or video (.webm, .mp4, .mkv) to open directly",
+            file_filter="All Supported Files (*.pdf *.docx *.png *.jpg *.jpeg *.webp *.bmp *.tiff *.mp4 *.webm *.mkv *.avi *.mov)",
             multi_select=False
         )
         self.global_drop.files_dropped.connect(self._on_file_dropped)

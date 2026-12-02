@@ -10,7 +10,7 @@ from pathlib import Path
 APP_NAME = "DocuTools"
 APP_VERSION = "1.0.0"
 APP_AUTHOR = "DocuTools Team"
-APP_DESCRIPTION = "Professional All-in-One Windows PDF, Document and Image Utility Suite"
+APP_DESCRIPTION = "Professional All-in-One Windows PDF, Document, Image, and Video Utility Suite"
 
 # Base directory of the repository
 BASE_DIR = Path(__file__).resolve().parent
@@ -59,8 +59,24 @@ SUPPORTED_IMAGE_EXTENSIONS = {
     ".ico",
     ".gif",
 }
+SUPPORTED_VIDEO_EXTENSIONS = {
+    ".mp4",
+    ".webm",
+    ".mkv",
+    ".avi",
+    ".mov",
+    ".flv",
+    ".wmv",
+    ".m4v",
+    ".ts",
+    ".3gp",
+    ".ogv",
+}
 ALL_SUPPORTED_EXTENSIONS = (
-    SUPPORTED_PDF_EXTENSIONS | SUPPORTED_DOC_EXTENSIONS | SUPPORTED_IMAGE_EXTENSIONS
+    SUPPORTED_PDF_EXTENSIONS
+    | SUPPORTED_DOC_EXTENSIONS
+    | SUPPORTED_IMAGE_EXTENSIONS
+    | SUPPORTED_VIDEO_EXTENSIONS
 )
 
 # Defaults

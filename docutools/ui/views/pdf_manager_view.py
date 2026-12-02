@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFileDialog,
@@ -410,7 +411,9 @@ class PDFManagerView(
 
         self.editor_total_pages = 0
         self.editor_current_page = 0
+        self.editor_canvas_lbl.setPixmap(QPixmap())
         self.editor_canvas_lbl.setText("Open a PDF file to view and edit pages.")
+        self.lbl_ed_page.setText("No document loaded")
 
         self._update_export_summary()
 

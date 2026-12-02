@@ -196,9 +196,10 @@ def has_digital_signatures(file_path: str | Path) -> bool:
 
     try:
         doc = fitz.open(str(p))
-        result = signing.has_signatures(doc)
-        doc.close()
-        return result
+        try:
+            return signing.has_signatures(doc)
+        finally:
+            doc.close()
     except Exception:
         return False
 

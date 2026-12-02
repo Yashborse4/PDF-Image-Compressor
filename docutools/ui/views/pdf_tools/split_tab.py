@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -121,20 +122,46 @@ class SplitTabMixin:
             self.txt_split_file.setText(files[0])
             self.show_input_preview(files[0])
 
-    def _resolve_split_source(self, out_dir: str) -> Optional[str]:
-        direct = self.txt_split_file.text().strip() if hasattr(self, "txt_split_file") else ""
-        if not self.pages_data and direct and Path(direct).is_file():
-            return direct
+    def _resolve_split_input(self) -> tuple[Optional[str], List[dict]]:
+        """Return (direct_file_path, pages_snapshot) depending on workspace vs direct input."""
         if self.pages_data:
-            temp_doc = os.path.join(out_dir, "_temp_workspace.pdf")
-            PDFEngine.assemble_pdf(self.pages_data, temp_doc)
-            return temp_doc
+            return None, [dict(p) for p in self.pages_data]
+        direct = self.txt_split_file.text().strip() if hasattr(self, "txt_split_file") else ""
         if direct and Path(direct).is_file():
-            return direct
-        return None
+            return direct, []
+        return None, []
+
+    @staticmethod
+    def _run_split_job(
+        direct_src: Optional[str],
+        pages_snapshot: List[dict],
+        out_dir: str,
+        split_fn: Callable[..., List[str]],
+        split_arg: str | int,
+        progress_callback=None,
+    ) -> List[str]:
+        """Run split in worker thread, cleanly removing any temporary workspace PDF."""
+        temp_pdf: Optional[str] = None
+        try:
+            if pages_snapshot:
+                tf = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+                tf.close()
+                temp_pdf = tf.name
+                PDFEngine.assemble_pdf(pages_snapshot, temp_pdf)
+                src_doc = temp_pdf
+            else:
+                src_doc = str(direct_src)
+            return split_fn(src_doc, split_arg, out_dir, progress_callback=progress_callback)
+        finally:
+            if temp_pdf and os.path.exists(temp_pdf):
+                try:
+                    os.remove(temp_pdf)
+                except Exception:
+                    pass
 
     def _quick_split_ranges(self) -> None:
-        if not self.pages_data and not (hasattr(self, "txt_split_file") and Path(self.txt_split_file.text().strip()).is_file()):
+        direct_src, pages_snapshot = self._resolve_split_input()
+        if not direct_src and not pages_snapshot:
             QMessageBox.warning(self, "No PDF Selected", "Please drop or choose a PDF file first.")
             return
 
@@ -147,25 +174,23 @@ class SplitTabMixin:
         if not out_dir:
             return
 
-        src_doc = self._resolve_split_source(out_dir)
-        if not src_doc:
-            return
-
         self.progress_card.start_task("Splitting PDF by Page Numbers...")
-        worker = TaskWorker(PDFEngine.split_pdf_by_ranges, src_doc, ranges_str, out_dir)
-        worker.signals.progress.connect(self.progress_card.update_progress)
-        worker.signals.finished.connect(
-            lambda files: self._on_operation_done(
-                "Split Complete",
-                f"Saved {len(files)} PDF file(s) to:\n{out_dir}",
-                files[0] if files else None,
-            )
+        worker = TaskWorker(
+            self._run_split_job,
+            direct_src,
+            pages_snapshot,
+            out_dir,
+            PDFEngine.split_pdf_by_ranges,
+            ranges_str,
         )
+        worker.signals.progress.connect(self.progress_card.update_progress)
+        worker.signals.finished.connect(lambda files: self._on_split_finished(files, out_dir, "Split PDF by Ranges"))
         worker.signals.error.connect(lambda err, tb: self._on_worker_error("Split Failed", err))
         self.thread_pool.start(worker)
 
     def _quick_split_chunks(self) -> None:
-        if not self.pages_data and not (hasattr(self, "txt_split_file") and Path(self.txt_split_file.text().strip()).is_file()):
+        direct_src, pages_snapshot = self._resolve_split_input()
+        if not direct_src and not pages_snapshot:
             QMessageBox.warning(self, "No PDF Selected", "Please drop or choose a PDF file first.")
             return
 
@@ -173,20 +198,34 @@ class SplitTabMixin:
         if not out_dir:
             return
 
-        src_doc = self._resolve_split_source(out_dir)
-        if not src_doc:
-            return
-
         chunk_size = self.spin_chunk_size.value()
         self.progress_card.start_task("Splitting PDF Equally...")
-        worker = TaskWorker(PDFEngine.split_pdf_by_chunks, src_doc, chunk_size, out_dir)
-        worker.signals.progress.connect(self.progress_card.update_progress)
-        worker.signals.finished.connect(
-            lambda files: self._on_operation_done(
-                "Split Complete",
-                f"Created {len(files)} PDF file(s) in:\n{out_dir}",
-                files[0] if files else None,
-            )
+        worker = TaskWorker(
+            self._run_split_job,
+            direct_src,
+            pages_snapshot,
+            out_dir,
+            PDFEngine.split_pdf_by_chunks,
+            chunk_size,
         )
+        worker.signals.progress.connect(self.progress_card.update_progress)
+        worker.signals.finished.connect(lambda files: self._on_split_finished(files, out_dir, "Split PDF Equally"))
         worker.signals.error.connect(lambda err, tb: self._on_worker_error("Split Failed", err))
         self.thread_pool.start(worker)
+
+    def _on_split_finished(self, files: List[str], out_dir: str, action: str) -> None:
+        first_file = files[0] if files else None
+        for f in files:
+            self.db.add_recent_file(f, file_type="pdf")
+        self.db.log_operation(
+            module="PDF Tools",
+            action=action,
+            input_summary=f"{len(files)} file(s)",
+            output_file=first_file,
+            status="success",
+        )
+        self._on_operation_done(
+            "Split Complete",
+            f"Created {len(files)} PDF file(s) in:\n{out_dir}",
+            first_file,
+        )

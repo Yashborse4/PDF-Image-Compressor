@@ -157,8 +157,13 @@ class MainWindow(QMainWindow):
         elif file_type == "image":
             self.sidebar.select_page(3)
             self.view_image.load_image(file_path)
+        elif file_type == "video":
+            self.sidebar.select_page(4)
+            self.view_conv.switch_to_mode("video")
+            self.view_conv._add_files_to_queue([file_path])
         else:
             self.sidebar.select_page(4)
+            self.view_conv._add_files_to_queue([file_path])
 
     def _trigger_open_active_view(self) -> None:
         idx = self.stack.currentIndex()
@@ -168,6 +173,8 @@ class MainWindow(QMainWindow):
             self.view_docx._open_docx_dialog()
         elif idx == 3:
             self.view_image._select_image_dialog()
+        elif idx == 4:
+            self.view_conv.drop_zone._open_file_dialog()
 
     def _trigger_save_active_view(self) -> None:
         idx = self.stack.currentIndex()

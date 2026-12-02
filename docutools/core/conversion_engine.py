@@ -42,29 +42,30 @@ class ConversionEngine:
             ext = "jpg"
 
         doc = fitz.open(str(src_p))
-        total_pages = len(doc)
-        pages = page_indices if page_indices is not None else list(range(total_pages))
-        generated_files: List[str] = []
+        try:
+            total_pages = len(doc)
+            pages = page_indices if page_indices is not None else list(range(total_pages))
+            generated_files: List[str] = []
 
-        zoom = dpi / 72.0
-        matrix = fitz.Matrix(zoom, zoom)
+            zoom = dpi / 72.0
+            matrix = fitz.Matrix(zoom, zoom)
 
-        for i, p_idx in enumerate(pages):
-            if 0 <= p_idx < total_pages:
-                if progress_callback:
-                    pct = int(((i + 1) / max(len(pages), 1)) * 100)
-                    progress_callback(pct, f"Rendering page {p_idx+1}/{total_pages}...")
+            for i, p_idx in enumerate(pages):
+                if 0 <= p_idx < total_pages:
+                    if progress_callback:
+                        pct = int(((i + 1) / max(len(pages), 1)) * 100)
+                        progress_callback(pct, f"Rendering page {p_idx+1}/{total_pages}...")
 
-                page = doc[p_idx]
-                pix = page.get_pixmap(matrix=matrix, alpha=(ext == "png"))
-                out_file = out_d / f"{src_p.stem}_page_{p_idx+1:03d}.{ext}"
-                if ext == "jpg":
-                    pix.save(str(out_file), jpg_quality=100)
-                else:
-                    pix.save(str(out_file))
-                generated_files.append(str(out_file))
-
-        doc.close()
+                    page = doc[p_idx]
+                    pix = page.get_pixmap(matrix=matrix, alpha=(ext == "png"))
+                    out_file = out_d / f"{src_p.stem}_page_{p_idx+1:03d}.{ext}"
+                    if ext == "jpg":
+                        pix.save(str(out_file), jpg_quality=100)
+                    else:
+                        pix.save(str(out_file))
+                    generated_files.append(str(out_file))
+        finally:
+            doc.close()
         return generated_files
 
     @staticmethod
@@ -159,10 +160,10 @@ class ConversionEngine:
         """Extract clean text from a PDF file."""
         src_p = Path(pdf_path)
         doc = fitz.open(str(src_p))
-        text_parts = []
-        for p in doc:
-            text_parts.append(p.get_text("text"))
-        doc.close()
+        try:
+            text_parts = [p.get_text("text") for p in doc]
+        finally:
+            doc.close()
 
         full_text = "\n\n--- Page Break ---\n\n".join(text_parts)
 

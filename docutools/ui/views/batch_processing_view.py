@@ -315,21 +315,49 @@ class BatchProcessingView(QWidget):
     def _on_all_finished(self, results: List[Any]) -> None:
         self.btn_run.setEnabled(True)
         self.btn_cancel.setEnabled(False)
-        self.progress_card.complete_task(f"Batch completed: {len(results)} files processed.")
+        errors = [r for r in results if isinstance(r, dict) and r.get("status") == "failed"]
+        succeeded = len(results) - len(errors)
+
+        if errors and succeeded == 0:
+            first_err = errors[0].get("error", "Unknown error")
+            self.progress_card.fail_task(f"Batch failed: {first_err}")
+            self.db.log_operation("Batch Center", self.combo_op.currentText(), status="error", error_message=first_err)
+            QMessageBox.critical(self, "Batch Failed", f"All {len(errors)} item(s) failed:\n{first_err}")
+            return
+
+        self.progress_card.complete_task(f"Batch completed: {succeeded}/{len(results)} files processed.")
         self.db.log_operation("Batch Center", self.combo_op.currentText(), status="success")
-        self._clear_queue()
+        if not errors:
+            self._clear_queue()
+
+        preview_shown = False
         for res in results:
-            cand = None
+            if isinstance(res, dict) and res.get("status") == "failed":
+                continue
+            cands = []
             if isinstance(res, dict):
                 cand = res.get("file_path") or res.get("output_file")
-            elif isinstance(res, list) and res:
-                cand = res[0]
+                if cand:
+                    cands = [cand]
+            elif isinstance(res, list):
+                cands = res
             elif isinstance(res, str):
-                cand = res
-            if cand and Path(cand).is_file() and self.preview_widget.load_file(cand, is_output=True):
-                self.preview_widget.show()
-                break
-        QMessageBox.information(self, "Batch Complete", f"Batch execution completed for {len(results)} items.")
+                cands = [res]
+            for cand in cands:
+                if cand and Path(cand).is_file():
+                    self.db.add_recent_file(cand, get_file_type(cand))
+                    if not preview_shown and self.preview_widget.load_file(cand, is_output=True):
+                        self.preview_widget.show()
+                        preview_shown = True
+
+        if errors:
+            QMessageBox.warning(
+                self,
+                "Batch Partially Complete",
+                f"Processed {succeeded} file(s), {len(errors)} failed.\nFirst error: {errors[0].get('error', '')}",
+            )
+        else:
+            QMessageBox.information(self, "Batch Complete", f"Batch execution completed for {len(results)} items.")
 
     def _cancel_batch(self) -> None:
         if self.current_worker:

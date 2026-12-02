@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -145,10 +145,13 @@ class SigningTabMixin:
         lbl_verify_title.setStyleSheet("font-size: 16px; font-weight: 700;")
         v_title_row.addWidget(lbl_verify_title, stretch=1)
 
-        self.lbl_tab_net_status = QLabel("● Checking…")
+        self.lbl_tab_net_status = QLabel("🟡 Checking certificate mode…")
         self.lbl_tab_net_status.setStyleSheet("color: #6e6e73; font-size: 11px; font-weight: 600;")
         v_title_row.addWidget(self.lbl_tab_net_status)
-        self._update_tab_network_status()
+        net_timer = QTimer(self)
+        net_timer.setSingleShot(True)
+        net_timer.timeout.connect(self._update_tab_network_status)
+        net_timer.start(80)
         verify_layout.addLayout(v_title_row)
 
         row_v = QHBoxLayout()

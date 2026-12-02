@@ -186,10 +186,23 @@ class ConversionView(QWidget):
             self.txt_output_dir.setText(folder)
 
     def _add_files_to_queue(self, files: List[str]) -> None:
+        was_empty = len(self.queue_files) == 0
+        added: List[Path] = []
         for f in files:
             p = Path(f)
             if p.is_file() and str(p) not in self.queue_files:
                 self.queue_files.append(str(p))
+                added.append(p)
+        if was_empty and added:
+            types = {get_file_type(p) for p in added}
+            current_src_type = self.CONVERSION_MODES[self.combo_mode.currentIndex()][1]
+            if len(types) == 1:
+                detected = next(iter(types))
+                if detected != current_src_type and detected in {"pdf", "image", "docx", "video"}:
+                    for idx, (_, src_type, _) in enumerate(self.CONVERSION_MODES):
+                        if src_type == detected:
+                            self.combo_mode.setCurrentIndex(idx)
+                            break
         self._refresh_queue_table()
 
     def _refresh_queue_table(self) -> None:
@@ -344,11 +357,17 @@ class ConversionView(QWidget):
         self.db.log_operation("Conversion Center", "Batch Conversion", status="success")
         if not errors:
             self._clear_queue()
+        preview_shown = False
         for res in all_results:
-            cand = res[0] if isinstance(res, list) and res else (res if isinstance(res, str) else None)
-            if cand and Path(cand).is_file() and self.preview_widget.load_file(cand, is_output=True):
-                self.preview_widget.show()
-                break
+            if isinstance(res, dict) and res.get("status") == "failed":
+                continue
+            paths = res if isinstance(res, list) else ([res] if isinstance(res, str) else [])
+            for cand in paths:
+                if cand and Path(cand).is_file():
+                    self.db.add_recent_file(cand, get_file_type(cand))
+                    if not preview_shown and self.preview_widget.load_file(cand, is_output=True):
+                        self.preview_widget.show()
+                        preview_shown = True
         if errors:
             QMessageBox.warning(
                 self, "Conversion Partially Complete",
