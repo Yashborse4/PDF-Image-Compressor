@@ -71,6 +71,16 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (Test-Path $msiOut) {
+    foreach ($tempWix in @(
+        $prodObj,
+        $filesObj,
+        (Join-Path $distInstallerDir "DocuTools-v1.0.0-windows-x64.wixpdb"),
+        $harvestedWxs
+    )) {
+        if (Test-Path $tempWix) {
+            Remove-Item -Force $tempWix
+        }
+    }
     $sizeMB = [math]::Round((Get-Item $msiOut).Length / 1MB, 2)
     Write-Host "========================================" -ForegroundColor Green
     Write-Host " Successfully built MSI Installer!      " -ForegroundColor Green

@@ -2,7 +2,8 @@
 param(
     [switch]$BuildInstaller,
     [switch]$BuildMsi,
-    [switch]$SkipZip
+    [switch]$SkipZip,
+    [switch]$KeepBuildWorkdir
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,17 +20,19 @@ if ($running.Count -gt 0) {
     Start-Sleep -Seconds 1
 }
 
-# 1. Clean previous build artifacts
-if (Test-Path "dist\DocuTools") {
-    Write-Host "Cleaning dist\DocuTools..." -ForegroundColor Yellow
-    Remove-Item -Recurse -Force "dist\DocuTools"
-}
-if (Test-Path "dist\DocuTools-Portable.exe") {
-    Remove-Item -Force "dist\DocuTools-Portable.exe"
-}
-if (Test-Path "build") {
-    Write-Host "Cleaning build directory..." -ForegroundColor Yellow
-    Remove-Item -Recurse -Force "build"
+# 1. Clean previous build and dist artifacts thoroughly
+foreach ($pathToRemove in @(
+    "dist\DocuTools",
+    "dist\DocuTools-Portable.exe",
+    "dist\DocuTools-v1.0.0-windows-x64.zip",
+    "dist\installer",
+    "installer\DocuToolsFiles.wxs",
+    "build"
+)) {
+    if (Test-Path $pathToRemove) {
+        Write-Host "Cleaning $pathToRemove..." -ForegroundColor Yellow
+        Remove-Item -Recurse -Force $pathToRemove
+    }
 }
 
 # 2. Run PyInstaller with DocuTools.spec
@@ -47,7 +50,13 @@ if (-not (Test-Path $exePath)) {
     exit 1
 }
 
-Write-Host "Standalone onedir build succeeded at $exePath" -ForegroundColor Green
+$pythonDlls = @(Get-ChildItem -Path "dist\DocuTools\_internal" -Filter "python3*.dll" -ErrorAction SilentlyContinue)
+if ($pythonDlls.Count -eq 0) {
+    Write-Error "Expected Python runtime DLL missing from dist\DocuTools\_internal"
+    exit 1
+}
+
+Write-Host "Standalone onedir build succeeded at $exePath ($($pythonDlls[0].Name) verified)" -ForegroundColor Green
 
 $portableExe = "dist\DocuTools-Portable.exe"
 if (Test-Path $portableExe) {
@@ -110,4 +119,10 @@ if ($BuildMsi -or $BuildInstaller) {
             Write-Error "WiX MSI compilation failed!"
         }
     }
+}
+
+# 6. Remove temporary PyInstaller work directory so no stripped build\*.exe can be launched by mistake
+if (-not $KeepBuildWorkdir -and (Test-Path "build")) {
+    Write-Host "Cleaning temporary build\ work directory..." -ForegroundColor Yellow
+    Remove-Item -Recurse -Force "build"
 }
